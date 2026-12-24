@@ -83,6 +83,27 @@ The last two numbers are frames per second and length in seconds. Fewer frames p
 
 `tools/rwbulk.py` looks for `libusb` in `/opt/homebrew/lib`. Change that line on other systems.
 
+## Android app
+
+The app in [android](android) does the same jobs from a phone, over Bluetooth:
+
+- **Library:** see what is on the badge, open it, stop it or delete it.
+- **Add:** crop a photo, cut a clip from a video, write words, or add one of the sample programs. You can also share a photo or video to the app from another app.
+- **Draw:** draw with a finger and see it on the badge as you go.
+- **Controls:** brightness, sleep, restart and power off.
+
+It needs Android 13 or later and the Nearby devices permission. It does not use the internet. The badge has no password, so anyone in range with this app can change it.
+
+> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. We have not yet run the app on a phone.
+
+You need the Android software kit and Java 17. Build it with:
+
+```bash
+cd android && ./gradlew :app:assembleDebug
+```
+
+The app lands in `android/app/build/outputs/apk/debug/app-debug.apk`. The code that does not depend on Android is in `android/core`. You can test it against a badge on USB; see [Check.kt](android/core/src/check/kotlin/Check.kt).
+
 ## Write a program
 
 A program is one C file that calls a small table of functions: draw, read the buttons, read the touch screen, wait. [paint.c](programs/paint.c) is the shortest complete example at 36 lines. The function table is `struct badge_api` in [badge.h](firmware/src/badge.h). A program can use up to 48 KB.
@@ -177,6 +198,7 @@ Leave the CC pins unconnected. **Keep the ESP32's data pins off VBUS.** VBUS car
 |---|---|
 | `tools` | Computer-side tools for this firmware, and their tests |
 | `programs` | Sample programs, Christmas set, and a Mac test harness |
+| `android` | The phone app |
 | `firmware` | Our firmware source, the packer, build fixes and the simulator |
 | `recovery` | Flash tool, ESP32 sketches and RAM helpers |
 | `stock` | Tools for the original firmware's Bluetooth protocol |

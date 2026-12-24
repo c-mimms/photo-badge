@@ -1,0 +1,332 @@
+package photobadge.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import photobadge.Item
+import photobadge.Kind
+import photobadge.Mode
+import photobadge.Packer
+import java.util.concurrent.atomic.AtomicBoolean
+
+class MainActivity : Activity(), Session.Screen {
+    lateinit var session: Session
+        private set
+    private lateinit var heading: TextView
+    private lateinit var connect: TextView
+    private lateinit var content: FrameLayout
+    private lateinit var message: TextView
+    private lateinit var tabs: List<Pair<TextView, View>>
+    private lateinit var library: LibraryScreen
+    private lateinit var draw: DrawScreen
+    private lateinit var controls: ControlsScreen
+    private var editor: View? = null
+    private var tab = 0
+    private val main = Handler(Looper.getMainLooper())
+    private val leave = Runnable { session.disconnect() }
+    private val look = object : Runnable {
+        override fun run() {
+            if (progress == null) session.checkMode()
+            main.postDelayed(this, 4000)
+        }
+    }
+    private var progress: ProgressDialog? = null
+    private var asked = false
+
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        session = Session(applicationContext, this)
+        library = LibraryScreen(this)
+        draw = DrawScreen(this)
+        controls = ControlsScreen(this)
+        heading = label("", 22f).apply { typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
+        connect = button("Connect", main = true) { start() }
+        content = FrameLayout(this)
+        message = label("", 15f).apply {
+            background = pill(0xFF5A2A26.toInt(), dp(14).toFloat())
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setOnClickListener { visibility = View.GONE }
+        }
+        tabs = listOf("Library" to library.view, "Add" to scroll(AddScreen(this).view), "Draw" to scroll(draw.view), "Controls" to scroll(controls.view))
+            .mapIndexed { i, (name, view) -> tabLabel(name, i) to view }
+        val top = LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = dp(56)
+            addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(connect)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(top)
+            addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(message, LinearLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            addView(row(*tabs.map { it.first }.toTypedArray(), gap = 0))
+            setOnApplyWindowInsetsListener { v, insets ->
+                val edge = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(edge.left + dp(16), edge.top + dp(4), edge.right + dp(16), edge.bottom)
+                WindowInsets.CONSUMED
+            }
+        }
+        setContentView(root)
+        window.insetsController?.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
+        select(0)
+        changed()
+        if (saved == null) takeShared(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShared(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        main.removeCallbacks(leave)
+        session.visible = true
+        main.postDelayed(look, 4000)
+        if (session.state == Session.State.OFF && !asked) start()
+    }
+
+    /** The badge accepts one phone at a time, so let go of it after two minutes in the background. */
+    override fun onStop() {
+        super.onStop()
+        session.visible = false
+        main.removeCallbacks(look)
+        if (progress == null) main.postDelayed(leave, 120_000)
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        draw.close()
+        session.close()
+        super.onDestroy()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun start() {
+        val wanted = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        if (wanted.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            asked = true
+            requestPermissions(wanted, ASK_BLUETOOTH)
+        } else if (getSystemService(BluetoothManager::class.java).adapter?.isEnabled != true) {
+            asked = true
+            startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), TURN_ON)
+        } else {
+            session.connect()
+        }
+    }
+
+    override fun onRequestPermissionsResult(request: Int, permissions: Array<String>, results: IntArray) {
+        if (request != ASK_BLUETOOTH) return
+        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) start()
+        else error("The app needs the Nearby devices permission to reach the badge. You can allow it in the phone's settings for this app.")
+    }
+
+    private fun tabLabel(name: String, i: Int) = label(name, 15f).apply {
+        gravity = android.view.Gravity.CENTER
+        minHeight = dp(60)
+        setOnClickListener { select(i) }
+    }
+
+    private fun scroll(view: View) = ScrollView(this).apply {
+        isVerticalScrollBarEnabled = false
+        addView(view)
+    }
+
+    private fun select(i: Int) {
+        editor = null
+        tab = i
+        show(tabs[i].second)
+        tabs.forEachIndexed { n, (label, _) ->
+            label.setTextColor(if (n == i) accent else QUIET)
+            label.isSelected = n == i
+        }
+        if (i == 2) draw.start()
+        if (i == 3 && session.state == Session.State.ON) session.refresh()
+    }
+
+    private fun show(view: View) {
+        content.removeAllViews()
+        content.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        message.visibility = View.GONE
+    }
+
+    fun edit(view: View) {
+        editor = scroll(view).also { show(it) }
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        if (editor != null) select(tab) else if (tab != 0) select(0) else super.onBackPressed()
+    }
+
+    fun pick(video: Boolean) {
+        val type = if (video) "video/*" else "image/*"
+        startActivityForResult(Intent(MediaStore.ACTION_PICK_IMAGES).setType(type), if (video) PICK_VIDEO else PICK_PHOTO)
+    }
+
+    fun pickProgram() {
+        val ask = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        startActivityForResult(ask, PICK_PROGRAM)
+    }
+
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        if (request == TURN_ON) {
+            if (result == RESULT_OK) start() else error("Bluetooth is off.")
+            return
+        }
+        val uri = data?.data ?: return
+        when (request) {
+            PICK_PHOTO -> open(uri, false)
+            PICK_VIDEO -> open(uri, true)
+            PICK_PROGRAM -> AddScreen.addProgramFile(this, uri)
+        }
+    }
+
+    private fun takeShared(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND) return
+        val uri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) ?: return
+        open(uri, (intent.type ?: contentResolver.getType(uri) ?: "").startsWith("video"))
+    }
+
+    private fun open(uri: Uri, video: Boolean) {
+        kotlin.concurrent.thread {
+            val show: () -> Unit = try {
+                if (video) Video(this, uri).let { { edit(VideoEditor(this, uri, it).view) } }
+                else loadPhoto(this, uri).let { { edit(PhotoEditor(this, it).view) } }
+            } catch (e: Exception) {
+                android.util.Log.e(TAG, "open", e)
+                val problem = { error("This file cannot be read.") }
+                problem
+            }
+            main.post { if (!isDestroyed) show() }
+        }
+    }
+
+    fun sendPicture(name: String, picture: Bitmap) {
+        val rgb = picture.toRgb()
+        send(name, Kind.PACKED, 1, 1) { Packer.stored(Packer().add(rgb)) }
+    }
+
+    /** Prepares and stores one item. make runs on a thread of its own and may report progress and stop early. */
+    fun send(name: String, kind: Kind, fps: Int, frames: Int, make: (report: (String, Float) -> Boolean) -> ByteArray) {
+        if (session.state != Session.State.ON) {
+            error("The badge is not connected.")
+            start()
+            return
+        }
+        val cancelled = AtomicBoolean()
+        val shown = ProgressDialog(this) { cancelled.set(true) }
+        progress = shown
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val report = { text: String, part: Float ->
+            main.post { shown.update(text, part) }
+            !cancelled.get()
+        }
+        kotlin.concurrent.thread {
+            val data = try {
+                make(report)
+            } catch (e: Exception) {
+                main.post {
+                    finish(shown)
+                    error(if (cancelled.get()) "Cancelled." else e.message ?: "This could not be prepared.")
+                }
+                return@thread
+            }
+            main.post {
+                if (session.state != Session.State.ON) {
+                    finish(shown)
+                    error("The badge disconnected.")
+                    return@post
+                }
+                session.add(kind, name, data, fps, frames, { part ->
+                    if (part < 0) finish(shown) else report("Sending ${megabytes(data.size)}", part)
+                    !cancelled.get()
+                }) { select(0) }
+            }
+        }
+    }
+
+    private fun finish(shown: ProgressDialog) {
+        shown.close()
+        if (progress === shown) progress = null
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (!session.visible) main.postDelayed(leave, 120_000)
+    }
+
+    override fun changed() {
+        heading.text = when (session.state) {
+            Session.State.OFF -> "No badge"
+            Session.State.CONNECTING -> "Looking for your badge…"
+            Session.State.ON -> session.showing?.name?.takeIf { session.status?.mode in listOf(Mode.ITEM, Mode.PROGRAM) } ?: "Badge connected"
+        }
+        connect.visibility = if (session.state == Session.State.OFF) View.VISIBLE else View.GONE
+        library.changed()
+        controls.changed()
+    }
+
+    override fun error(text: String) {
+        if (isDestroyed) return
+        message.text = text
+        message.visibility = View.VISIBLE
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun choose(badges: List<BluetoothDevice>) {
+        if (isDestroyed) return
+        AlertDialog.Builder(this).setTitle("Which badge is yours?")
+            .setItems(badges.map { "${it.name ?: "Badge"}, ending ${it.address.takeLast(5)}" }.toTypedArray()) { _, i -> session.connect(badges[i]) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    override fun thumbnail(item: Item) = library.changed()
+
+    companion object {
+        private const val ASK_BLUETOOTH = 1
+        private const val TURN_ON = 2
+        private const val PICK_PHOTO = 3
+        private const val PICK_VIDEO = 4
+        private const val PICK_PROGRAM = 5
+    }
+}
+
+class ProgressDialog(activity: Activity, cancel: () -> Unit) {
+    private val text = activity.label("Preparing", 16f)
+    private val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
+    private val dialog = AlertDialog.Builder(activity)
+        .setView(activity.column(text, bar, gap = 16).apply { val p = activity.dp(24); setPadding(p, p, p, 0) })
+        .setNegativeButton("Cancel") { _, _ -> cancel() }
+        .setCancelable(false).show()
+
+    fun update(what: String, part: Float) {
+        text.text = what
+        bar.progress = (part * 1000).toInt()
+    }
+
+    fun close() = runCatching { dialog.dismiss() }.let { }
+}
