@@ -194,6 +194,6 @@ This project depended on other people's published work.
 
 ## Licence
 
-We have not chosen a licence for our own code yet. Notices for the code we adapted are in [THIRD_PARTY.md](THIRD_PARTY.md). This repository contains no stock firmware and no Jieli binaries. `firmware/patch.py` quotes short lines of the Jieli kit so that it can find where to edit.
+Our own code is under the [MIT licence](LICENSE). Notices for the code we adapted are in [THIRD_PARTY.md](THIRD_PARTY.md). This repository contains no stock firmware and no Jieli binaries. `firmware/patch.py` quotes short lines of the Jieli kit so that it can find where to edit.
 
 We are not connected with Jieli or with the badge's maker.
