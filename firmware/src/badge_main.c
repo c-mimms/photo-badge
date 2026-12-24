@@ -770,13 +770,19 @@ static u32 read_buttons(void)
     return m;
 }
 
+/* A contact that bounces after power off wakes the badge again, so wait until the buttons stay released for 0.3 s. */
+#define BUTTON_STEADY_TICKS 30
+
 static void power_off(void)
 {
     lcd_fill(0, 0, LCD_W, LCD_H, 0);
     lcd_sleep(1);
     gpio_direction_output(IO_PORTE_05, 1);
     gpio_direction_output(IO_PORTE_06, 1);
-    while (read_buttons()) {
+    for (int released = 0; released < BUTTON_STEADY_TICKS; released++) {
+        if (read_buttons()) {
+            released = -1;
+        }
         os_time_dly(1);
     }
     power_set_soft_poweroff();
