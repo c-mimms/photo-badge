@@ -73,7 +73,7 @@ python3 tools/rw.py add programs/xmas/globe.bin
 python3 tools/rw.py add clip.mp4 NAME 24 4
 ```
 
-The last two numbers are frames per second and length in seconds. `rw.py open NAME` starts an item and `rw.py rm NAME` deletes it. The tool uses USB when the badge is plugged in, and Bluetooth when it is not. For Bluetooth, run it with `uv run --no-project --with bleak python tools/rw.py list`.
+The last two numbers are frames per second and length in seconds. Fewer frames per second is the best way to save space: 10 instead of 15 cuts a clip by about a third. A third number, from 0 to about 20, sets how much small change in colour to ignore. The default is 8, and higher makes smaller files. `rw.py open NAME` starts an item and `rw.py rm NAME` deletes it. The tool uses USB when the badge is plugged in, and Bluetooth when it is not. For Bluetooth, run it with `uv run --no-project --with bleak python tools/rw.py list`.
 
 `tools/rwbulk.py` looks for `libusb` in `/opt/homebrew/lib`. Change that line on other systems.
 

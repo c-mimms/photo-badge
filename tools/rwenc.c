@@ -59,6 +59,21 @@ void encode_blocks(const unsigned char *rgb, int w, int h, unsigned char *out)
     }
 }
 
+/* Marks the 4 by 4 blocks that differ from what was drawn, and copies those into drawn.
+   A changed block is redrawn whole, but its neighbours in the same rectangle may be redrawn too, which is harmless. */
+void changed_blocks(const unsigned char *rgb, unsigned char *drawn, int w, int h, int tolerance, unsigned char *out)
+{
+    for (int by = 0; by < h; by += 4) for (int bx = 0; bx < w; bx += 4) {
+        int most = 0;
+        for (int y = by; y < by + 4; y++) for (int i = (y * w + bx) * 3; i < (y * w + bx + 4) * 3; i++) {
+            int d = abs(rgb[i] - drawn[i]);
+            if (d > most) most = d;
+        }
+        *out++ = most > tolerance;
+        if (most > tolerance) for (int y = by; y < by + 4; y++) memcpy(drawn + (y * w + bx) * 3, rgb + (y * w + bx) * 3, 12);
+    }
+}
+
 static unsigned char *put_len(unsigned char *o, int n)
 {
     for (n -= 15; n >= 255; n -= 255) *o++ = 255;

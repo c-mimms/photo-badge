@@ -2,7 +2,7 @@
 Photos and videos are always stored compressed.
 
   rw.py list
-  rw.py add FILE [NAME] [fps] [seconds]    a photo, a video, or a program (.bin)
+  rw.py add FILE [NAME] [fps] [seconds] [tolerance]    a photo, a video, or a program (.bin)
   rw.py open NAME
   rw.py rm NAME ...
 
@@ -33,6 +33,14 @@ class Wireless:
     def write(self, data):
         self.run(self.badge.write(data))
 
+    def resync(self):
+        """A lost packet leaves the badge waiting for the rest of a message. Filler ends it."""
+        self.write(b"\xff" * 4200)
+        time.sleep(0.5)
+        self.badge.buf = b""
+        while not self.badge.q.empty():
+            self.badge.q.get_nowait()
+
     def close(self):
         self.run(self.badge.c.disconnect())
 
@@ -44,13 +52,13 @@ def link():
         return Wireless()
 
 
-def add(lib, path, name=None, fps=15, seconds=4):
+def add(lib, path, name=None, fps=15, seconds=4, tolerance=8):
     name = (name or os.path.splitext(os.path.basename(path))[0]).upper()
     if path.endswith(".bin"):
         kind, data, args = PROGRAM, open(path, "rb").read(), (0, 0)
     else:
         from rwvideo import load, pack, stored
-        packed = pack(load(path, int(fps), float(seconds)))
+        packed = pack(load(path, int(fps), float(seconds)), int(tolerance))
         kind, data, args = PACKED, stored(packed), (int(fps), len(packed))
     for it in lib.items():
         if it["name"] == name:

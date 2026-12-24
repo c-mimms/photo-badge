@@ -63,7 +63,7 @@ async def connect():
     dev = await BleakScanner.find_device_by_filter(
         lambda d, ad: "QZ001" in (ad.local_name or d.name or "") or "Badge" == (ad.local_name or ""), timeout=60)
     if not dev:
-        sys.exit("badge not found")
+        raise OSError("badge not found")
     log("found", dev.name)
     c = BleakClient(dev)
     await c.connect()

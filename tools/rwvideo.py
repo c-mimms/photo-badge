@@ -1,34 +1,54 @@
 """Pack pictures and videos for the badge, play them live, or store them.
 usage: rwvideo.py play|save|test FILE [fps] [seconds] [name]"""
 import ctypes as C, os, struct, subprocess, sys, time
-from concurrent.futures import ThreadPoolExecutor
 from rwbulk import BulkBadge
 
-SIDE, BAND = 360, 16
+SIDE, COLS, ROWS = 360, 90, 4
 E = C.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rwenc.dylib"))
+E.changed_blocks.argtypes = [C.c_char_p, C.c_char_p, C.c_int, C.c_int, C.c_int, C.c_char_p]
 E.lz4_encode.argtypes = [C.c_char_p, C.c_int, C.c_char_p]
 
 
-def band(rgb, y):
-    n = SIDE * BAND // 2
-    if y + BAND > SIDE:
-        n = SIDE * (SIDE - y) // 2
-    h = n * 2 // SIDE
-    raw = C.create_string_buffer(n)
-    E.encode_blocks(rgb[y * SIDE * 3:(y + h) * SIDE * 3], SIDE, h, raw)
-    z = C.create_string_buffer(n + n // 255 + 16)
-    k = E.lz4_encode(raw.raw, n, z)
-    flags, data = (3, z.raw[:k]) if k < n else (1, raw.raw)
-    return struct.pack("<4HB", 0, y, SIDE, h, flags) + data
+def piece(blocks, x, y, w, h):
+    """One rectangle of 4 by 4 blocks, 8 bytes each. Positions are in blocks."""
+    raw = b"".join(blocks[((y + r) * COLS + x) * 8:((y + r) * COLS + x + w) * 8] for r in range(h))
+    z = C.create_string_buffer(len(raw) + len(raw) // 255 + 16)
+    k = E.lz4_encode(raw, len(raw), z)
+    flags, data = (3, z.raw[:k]) if k < len(raw) else (1, raw)
+    return struct.pack("<4HB", x * 4, y * 4, w * 4, h * 4, flags) + data
 
 
-def pack(frames):
-    """Lists of bands per frame. Bands that did not change are left out, except in the first frame."""
-    with ThreadPoolExecutor() as pool:
-        full = list(pool.map(lambda f: [band(f, y) for y in range(0, SIDE, BAND)], frames))
-    out = [full[0]]
-    for a, b in zip(full, full[1:]):
-        out.append([q for p, q in zip(a, b) if p != q])
+def on_glass(x, y):
+    """The screen is round. True if any part of this block shows."""
+    dx, dy = (max(abs(v * 4 + 2 - SIDE / 2) - 2, 0) for v in (x, y))
+    return dx * dx + dy * dy < (SIDE / 2 + 2) ** 2
+
+
+def pack(frames, tolerance=0):
+    """Lists of rectangles per frame. Blocks off the glass, or with no pixel value
+    changed by more than the tolerance since they were last drawn, are left out."""
+    glass = [on_glass(i % COLS, i // COLS) for i in range(COLS * COLS)]
+    drawn, out = None, []
+    for f in frames:
+        enc = C.create_string_buffer(SIDE * SIDE // 2)
+        E.encode_blocks(f, SIDE, SIDE, enc)
+        changed = C.create_string_buffer(b"\1" * COLS * COLS, COLS * COLS)
+        if drawn is None:
+            drawn = C.create_string_buffer(f, len(f))
+        else:
+            E.changed_blocks(f, drawn, SIDE, SIDE, tolerance, changed)
+        rects = []
+        for y in range(0, COLS, ROWS):
+            h = min(ROWS, COLS - y)
+            cols = [x for x in range(COLS) if any(glass[r * COLS + x] and changed.raw[r * COLS + x] for r in range(y, y + h))]
+            runs = []
+            for x in cols:
+                if runs and x - runs[-1][1] <= 3:
+                    runs[-1][1] = x
+                else:
+                    runs.append([x, x])
+            rects += [piece(enc.raw, a, y, b - a + 1, h) for a, b in runs]
+        out.append(rects)
     return out
 
 

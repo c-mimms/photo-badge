@@ -29,7 +29,7 @@ class Library:
         return found
 
     def ok(self, cmd, p):
-        r = self.b.cmd(cmd, p, 10)
+        r = self.b.cmd(cmd, p, 4)
         if r != b"\0":
             raise OSError(f"command {cmd:#x} failed: {r.hex()}")
 
@@ -48,15 +48,27 @@ class Library:
         seq = max((i["seq"] for i in items), default=0) + 1
         head = struct.pack("<4sIII24sII16x", b"BDG1", kind, len(data), seq, name.encode()[:23], arg0, arg1)
         base = self.free_space(HEADER + len(data), items)
-        for a in range(base, base + HEADER + len(data), SECTOR):
-            self.ok(0x31, struct.pack("<I", a))
-        for i in range(0, len(data), 2048):
-            self.ok(0x32, struct.pack("<I", base + HEADER + i) + data[i:i + 2048])
-        if self.read(base + HEADER, len(data)) != data:
-            raise OSError("stored data does not match")
-        self.ok(0x32, struct.pack("<I", base) + head)
+        self.store(base, b"\xff" * HEADER + data[:SECTOR - HEADER])
+        for i in range(SECTOR - HEADER, len(data), SECTOR):
+            self.store(base + HEADER + i, data[i:i + SECTOR])
+        self.store(base, head + data[:SECTOR - HEADER])
         self.b.cmd(0x33)
         return base
+
+    def store(self, addr, data):
+        """Erases, writes and checks one sector. After a lost packet it does that sector again."""
+        for _ in range(8):
+            try:
+                self.ok(0x31, struct.pack("<I", addr))
+                for i in range(0, len(data), 2048):
+                    self.ok(0x32, struct.pack("<I", addr + i) + data[i:i + 2048])
+                if self.b.cmd(0x30, struct.pack("<IH", addr, len(data)), 4) == data:
+                    return
+            except OSError:
+                pass
+            if hasattr(self.b, "resync"):
+                self.b.resync()
+        raise OSError("stored data does not match")
 
     def remove(self, item):
         self.ok(0x31, struct.pack("<I", item["addr"]))
