@@ -22,6 +22,12 @@ The badge ships as a picture frame that a phone app fills with photos. This proj
 | Battery | Yes. It charges over USB through its own charging circuit |
 | Speaker and microphone | The stock firmware offers both over USB. We heard nothing from the speaker and recorded only zeros from the microphone |
 
+![The badge open, with the back of the screen above the circuit board and battery](docs/images/inside-open.jpg)
+
+![The circuit board: the large chip marked JL is the Jieli processor, and the smaller square chip near the two screen connectors is the touch controller](docs/images/inside-board.jpg)
+
+The large chip marked JL is the processor. The smaller square chip below the two ribbon connectors appears to be the touch controller.
+
 ## What works
 
 - An idle screen with a QR code that links here.
@@ -151,6 +157,10 @@ Parts: an ESP32 board, two [SparkFun USB-C breakout boards](https://github.com/s
 | ESP32 pin 25 | D+ |
 | ESP32 pin 26 | D− |
 | ESP32 GND | GND |
+
+![The recovery rig: an ESP32 and two red USB-C breakout boards on a breadboard](docs/images/recovery-rig.jpg)
+
+Follow the table for the wiring, not the photo. Some wires in the photo are loose.
 
 Leave the CC pins unconnected. **Keep the ESP32's data pins off VBUS.** VBUS carries 5 volts and the pins expect 3.3. Before you connect a computer, run the checks in `recovery/esp32`: `shorttest` for each board, `wiretest` for the cable, and `preflight` for the finished wiring.
 
