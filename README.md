@@ -6,6 +6,7 @@ The badge ships as a picture frame that a phone app fills with photos. This proj
 
 - [NARRATIVE.md](NARRATIVE.md): what we did, in order, including the firmware that killed the badge and how we recovered it.
 - [docs/protocol.md](docs/protocol.md): the commands the new firmware accepts.
+- [Optional extras](#optional-extras): an Android app and Arduino support.
 
 > **Risk:** flashing this can leave the badge dark. It happened to us. You need the recovery hardware described below to be sure of getting back. We have tested everything on one badge only.
 
@@ -36,7 +37,6 @@ The large chip marked JL is the processor. The smaller square chip below the two
 - Live drawing from a computer. Compressed video ran at 12 to 43 frames per second over USB. The rate depends on how well the picture compresses.
 - Bluetooth transfers at 47 to 55 kB per second. Our earlier patched copy of the stock firmware reached 25 to 28.
 - Programs that draw at 18 to 30 frames per second, measured on ten samples.
-- Arduino sketches, uploaded over USB from the Arduino IDE.
 - Sleep after 60 seconds, if turned on. Buttons wake the badge.
 - A way back into the chip's download mode by command, so a working build needs no extra hardware to update.
 
@@ -83,74 +83,6 @@ python3 tools/rw.py add clip.mp4 NAME 24 4
 The last two numbers are frames per second and length in seconds. Fewer frames per second is the best way to save space: 10 instead of 15 cuts a clip by about a third. A third number, from 0 to about 20, sets how much small change in colour to ignore. The default is 8, and higher makes smaller files. `rw.py open NAME` starts an item and `rw.py rm NAME` deletes it. The tool uses USB when the badge is plugged in, and Bluetooth when it is not. For Bluetooth, run it with `uv run --no-project --with bleak python tools/rw.py list`.
 
 `tools/rwbulk.py` looks for `libusb` in `/opt/homebrew/lib`. Change that line on other systems.
-
-## Android app
-
-The app in [android](android) does the same jobs from a phone, over Bluetooth:
-
-- **Library:** see what is on the badge, open it, stop it or delete it.
-- **Add:** crop a photo, cut a clip from a video, write words, or add one of the sample programs. You can also share a photo or video to the app from another app.
-- **Code:** write an Arduino sketch on the phone and tap Run. The app compiles it, sends it to the badge and starts it. If the sketch has a mistake, the app shows the line. If the sketch uses `Serial`, you can read its text and type back. The app comes with three examples and works without a computer.
-- **Draw:** draw with a finger and see it on the badge as you go.
-- **Controls:** brightness, sleep, restart and power off.
-
-It needs a 64-bit ARM phone with Android 13 or later, and the Nearby devices permission. It does not use the internet. The badge has no password, so anyone in range with this app can change it.
-
-> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. Its screens and its compiler work on an Android 15 emulator that reached a real badge through a computer. We have not yet tested its Bluetooth connection on a phone.
-
-You need the Android software kit and Java 17. First get the compiler that the app runs on the phone. This downloads 58 MB from https://github.com/jvitkauskas/pi32v2-llvm and checks it:
-
-```bash
-sh android/get-compiler.sh
-```
-
-Then build the app:
-
-```bash
-cd android && ./gradlew :app:assembleDebug
-```
-
-The app lands in `android/app/build/outputs/apk/debug/app-debug.apk`. The code that does not depend on Android is in `android/core`. You can test it against a badge on USB; see [Check.kt](android/core/src/check/kotlin/Check.kt).
-
-## Use it with Arduino
-
-You can write sketches in the Arduino IDE and upload them over USB. A sketch is stored in the library under its own name, so it stays on the badge. Press both bottom buttons to leave it.
-
-This works on a Mac today. It needs badge firmware version 2 or later.
-
-1. Download `pi32v2-llvm-23.1.8-1-macos-arm64.tar.xz` from the [compiler's release page](https://github.com/jvitkauskas/pi32v2-llvm/releases) and unpack it.
-2. Run `sh arduino/install.sh /path/to/pi32v2-llvm-23.1.8-1-macos-arm64`.
-3. Restart the Arduino IDE. Choose the board **Photo Badge** and the badge's port.
-4. Open **File > Examples > PhotoBadge** and upload one.
-
-```cpp
-void setup() {
-  Screen.setTextSize(4);
-  Screen.printCentered("Hello", 164);
-}
-
-void loop() {
-  if (Screen.touched()) {
-    Screen.fillCircle(Screen.touchX(), Screen.touchY(), 10, COLOR_ORANGE);
-  }
-}
-```
-
-| Part of the badge | How a sketch uses it |
-|---|---|
-| Screen | `Screen`, with the function names of the Adafruit GFX library. See [Screen.h](arduino/hardware/photobadge/br28/cores/badge/Screen.h). The picture appears after `loop()`, in `delay()`, or when you call `Screen.show()`. |
-| Touch | `Screen.touched()`, `Screen.touchX()`, `Screen.touchY()` |
-| Buttons | `digitalRead(BUTTON_UP)`, `BUTTON_DOWN`, `BUTTON_TOP`. A pressed button reads `HIGH`, or `LOW` after `pinMode(pin, INPUT_PULLUP)`. |
-| `LED_BUILTIN` | A dot near the bottom of the screen, because the badge has no light. |
-| `Serial` | The USB port, and the phone app if it started the sketch. `printf()` goes there too. |
-
-The limits:
-
-- A sketch can use 48 KB for its code and fixed variables. An empty sketch takes about 5 KB. `malloc()` can use about 75 KB more. We measured that with a sketch that asked until the badge refused. The core keeps 24 KB back for the badge itself.
-- One picture can hold 256 colours. After that, the nearest one is used. `Screen.fillScreen()` starts a new set.
-- Redrawing the whole screen takes 25 ms, so about 40 frames per second at most. We measured 20 redraws of one large circle. Small changes are faster: a 60 by 60 square takes 1 ms.
-- There are no spare pins, so `analogRead()` and `analogWrite()` stop with an error that says so. `tone()` does too, because the badge has no working speaker.
-- Libraries that need pins, Wi-Fi or a particular chip do not work. Bluetooth is not available to sketches yet.
 
 ## Write a program in C
 
@@ -246,12 +178,20 @@ Leave the CC pins unconnected. **Keep the ESP32's data pins off VBUS.** VBUS car
 |---|---|
 | `tools` | Computer-side tools for this firmware, and their tests |
 | `programs` | Sample programs, Christmas set, and a Mac test harness |
-| `android` | The phone app |
-| `arduino` | Board support and examples for the Arduino IDE |
 | `firmware` | Our firmware source, the packer, build fixes and the simulator |
 | `recovery` | Flash tool, ESP32 sketches and RAM helpers |
 | `stock` | Tools for the original firmware's Bluetooth protocol |
 | `docs` | Protocol reference |
+| `extras` | Optional: the Android app and Arduino support |
+
+## Optional extras
+
+The badge, its firmware and the tools above do not need these. Each one has its own instructions.
+
+| Extra | What it adds |
+|---|---|
+| [Android app](extras/android) | Manage the badge from a phone over Bluetooth, draw on it live, and write Arduino sketches. Not yet tested on a real phone. |
+| [Arduino support](extras/arduino) | Write sketches in the Arduino IDE and upload them over USB. |
 
 ## Credits
 

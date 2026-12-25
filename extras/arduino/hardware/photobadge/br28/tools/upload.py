@@ -2,7 +2,7 @@
 import os, struct, sys, time
 
 here = os.path.dirname(os.path.realpath(__file__))
-sys.path[:0] = [here, os.path.join(here, "../../../../../tools")]
+sys.path[:0] = [here, os.path.join(here, "../../../../../../tools")]
 from rwlib import PROGRAM, Library
 from rwusb import UsbBadge
 

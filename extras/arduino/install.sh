@@ -1,6 +1,6 @@
 #!/bin/sh
 # Adds the Photo Badge board to the Arduino IDE:
-#   sh arduino/install.sh /path/to/pi32v2-llvm [SKETCHBOOK]
+#   sh extras/arduino/install.sh /path/to/pi32v2-llvm [SKETCHBOOK]
 set -e
 cd "$(dirname "$0")"
 compiler=${1:?"give the folder of the unpacked compiler, the one that contains bin"}
@@ -10,6 +10,6 @@ compiler=$(cd "$compiler" && pwd)
 board=$book/hardware/photobadge/br28
 mkdir -p "$board"
 rsync -a --delete --exclude tools/pi32v2-llvm --exclude __pycache__ hardware/photobadge/br28/ "$board/"
-cp ../tools/rwusb.py ../tools/rwlib.py "$board/tools/"
+cp ../../tools/rwusb.py ../../tools/rwlib.py "$board/tools/"
 ln -sfn "$compiler" "$board/tools/pi32v2-llvm"
 echo "Installed in $board. Restart the Arduino IDE and choose the board Photo Badge."

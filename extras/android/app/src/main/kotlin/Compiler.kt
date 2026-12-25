@@ -10,7 +10,7 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
-/** Builds Arduino sketches on the phone, with the same settings as arduino/hardware/photobadge/br28/platform.txt. */
+/** Builds Arduino sketches on the phone, with the same settings as extras/arduino/hardware/photobadge/br28/platform.txt. */
 class Compiler(private val context: Context) {
     class Result(val program: ByteArray?, val problems: List<Problem>)
 

@@ -36,8 +36,8 @@ dependencies {
 }
 
 val samples = tasks.register<Sync>("samplePrograms") {
-    from(rootDir.resolve("../programs")) { include("*.bin") }
-    from(rootDir.resolve("../programs/xmas")) { include("*.bin") }
+    from(rootDir.resolve("../../programs")) { include("*.bin") }
+    from(rootDir.resolve("../../programs/xmas")) { include("*.bin") }
     into(layout.buildDirectory.dir("samples/programs"))
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("samples").get().asFile)
@@ -72,7 +72,7 @@ fun avoidForbiddenCalls(program: File) {
 }
 
 val checkCompiler = tasks.register("checkCompiler") {
-    doLast { if (!compiler.resolve("bin/clang-23").exists()) throw GradleException("First run: sh android/get-compiler.sh") }
+    doLast { if (!compiler.resolve("bin/clang-23").exists()) throw GradleException("First run: sh extras/android/get-compiler.sh") }
 }
 val compilerPrograms = tasks.register<Sync>("compilerPrograms") {
     dependsOn(checkCompiler)

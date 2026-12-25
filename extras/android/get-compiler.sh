@@ -1,5 +1,5 @@
 #!/bin/sh
-# Downloads the compiler that the app runs on the phone, 58 MB, into android/compiler.
+# Downloads the compiler that the app runs on the phone, 58 MB, into extras/android/compiler.
 set -e
 cd "$(dirname "$0")"
 name=pi32v2-llvm-23.1.8-5-linux-arm64
