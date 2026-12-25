@@ -1,0 +1,13 @@
+badge.name=Photo Badge
+badge.vid.0=0x4C4A
+badge.pid.0=0x4A55
+badge.upload.tool=badge
+badge.upload.tool.serial=badge
+badge.upload.protocol=badge
+badge.upload.maximum_size=49152
+badge.upload.use_1200bps_touch=false
+badge.upload.wait_for_upload_port=false
+badge.build.board=PHOTO_BADGE
+badge.build.core=badge
+badge.build.variant=badge
+badge.build.f_cpu=240000000L

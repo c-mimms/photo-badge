@@ -24,3 +24,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Arduino core
+
+In `arduino/hardware/photobadge/br28/cores/badge`, the files `Print`, `Printable`, `Stream`, `WString`, `WCharacter`,
+`WMath`, `binary.h` and `new` are unchanged copies from https://github.com/arduino/ArduinoCore-avr version 1.8.6.
+They are under the GNU Lesser General Public License, version 2.1 or later: see `COPYING.LGPLv2.1` in that folder.
+The other files in the folder are ours, under the MIT licence.
+
+## picolibc
+
+`arduino/hardware/photobadge/br28/libc` holds the headers and a compiled copy of https://github.com/picolibc/picolibc
+version 1.8.12, built for this chip with pi32v2-llvm and with debug details removed. The notices are in
+`COPYING.picolibc` in that folder. Parts of that file cover test and build files that the library does not contain.

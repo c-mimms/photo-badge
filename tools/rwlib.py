@@ -1,5 +1,4 @@
 import struct, sys, time
-from rwbulk import BulkBadge
 
 START, END, SECTOR, HEADER = 0x250000, 0x7E0000, 4096, 64
 PROGRAM, PHOTO, VIDEO = 1, 2, 3
@@ -87,6 +86,7 @@ def runs(pixels):
 
 
 if __name__ == "__main__":
+    from rwbulk import BulkBadge
     lib = Library(BulkBadge())
     if sys.argv[1:2] == ["rm"]:
         for it in lib.items():

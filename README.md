@@ -36,6 +36,7 @@ The large chip marked JL is the processor. The smaller square chip below the two
 - Live drawing from a computer. Compressed video ran at 12 to 43 frames per second over USB. The rate depends on how well the picture compresses.
 - Bluetooth transfers at 47 to 55 kB per second. Our earlier patched copy of the stock firmware reached 25 to 28.
 - Programs that draw at 18 to 30 frames per second, measured on ten samples.
+- Arduino sketches, uploaded over USB from the Arduino IDE.
 - Sleep after 60 seconds, if turned on. Buttons wake the badge.
 - A way back into the chip's download mode by command, so a working build needs no extra hardware to update.
 
@@ -104,7 +105,47 @@ cd android && ./gradlew :app:assembleDebug
 
 The app lands in `android/app/build/outputs/apk/debug/app-debug.apk`. The code that does not depend on Android is in `android/core`. You can test it against a badge on USB; see [Check.kt](android/core/src/check/kotlin/Check.kt).
 
-## Write a program
+## Use it with Arduino
+
+You can write sketches in the Arduino IDE and upload them over USB. A sketch is stored in the library under its own name, so it stays on the badge. Press both bottom buttons to leave it.
+
+This works on a Mac today. It needs badge firmware version 2 or later.
+
+1. Download `pi32v2-llvm-23.1.8-1-macos-arm64.tar.xz` from the [compiler's release page](https://github.com/jvitkauskas/pi32v2-llvm/releases) and unpack it.
+2. Run `sh arduino/install.sh /path/to/pi32v2-llvm-23.1.8-1-macos-arm64`.
+3. Restart the Arduino IDE. Choose the board **Photo Badge** and the badge's port.
+4. Open **File > Examples > PhotoBadge** and upload one.
+
+```cpp
+void setup() {
+  Screen.setTextSize(4);
+  Screen.printCentered("Hello", 164);
+}
+
+void loop() {
+  if (Screen.touched()) {
+    Screen.fillCircle(Screen.touchX(), Screen.touchY(), 10, COLOR_ORANGE);
+  }
+}
+```
+
+| Part of the badge | How a sketch uses it |
+|---|---|
+| Screen | `Screen`, with the function names of the Adafruit GFX library. See [Screen.h](arduino/hardware/photobadge/br28/cores/badge/Screen.h). The picture appears after `loop()`, in `delay()`, or when you call `Screen.show()`. |
+| Touch | `Screen.touched()`, `Screen.touchX()`, `Screen.touchY()` |
+| Buttons | `digitalRead(BUTTON_UP)`, `BUTTON_DOWN`, `BUTTON_TOP`. A pressed button reads `HIGH`, or `LOW` after `pinMode(pin, INPUT_PULLUP)`. |
+| `LED_BUILTIN` | A dot near the bottom of the screen, because the badge has no light. |
+| `Serial` | The USB port. `printf()` goes there too. |
+
+The limits:
+
+- A sketch can use 48 KB for its code and fixed variables. An empty sketch takes about 5 KB. `malloc()` can use roughly 100 KB more.
+- One picture can hold 256 colours. After that, the nearest one is used. `Screen.fillScreen()` starts a new set.
+- Redrawing the whole screen takes 25 ms, so about 40 frames per second at most. We measured 20 redraws of one large circle. Small changes are faster: a 60 by 60 square takes 1 ms.
+- There are no spare pins, so `analogRead()` and `analogWrite()` stop with an error that says so. `tone()` does too, because the badge has no working speaker.
+- Libraries that need pins, Wi-Fi or a particular chip do not work. Bluetooth is not available to sketches yet.
+
+## Write a program in C
 
 A program is one C file that calls a small table of functions: draw, read the buttons, read the touch screen, wait. [paint.c](programs/paint.c) is the shortest complete example at 36 lines. The function table is `struct badge_api` in [badge.h](firmware/src/badge.h). A program can use up to 48 KB.
 
@@ -199,6 +240,7 @@ Leave the CC pins unconnected. **Keep the ESP32's data pins off VBUS.** VBUS car
 | `tools` | Computer-side tools for this firmware, and their tests |
 | `programs` | Sample programs, Christmas set, and a Mac test harness |
 | `android` | The phone app |
+| `arduino` | Board support and examples for the Arduino IDE |
 | `firmware` | Our firmware source, the packer, build fixes and the simulator |
 | `recovery` | Flash tool, ESP32 sketches and RAM helpers |
 | `stock` | Tools for the original firmware's Bluetooth protocol |
@@ -222,10 +264,10 @@ This project depended on other people's published work.
 - [axAilotl's BR35 notes](https://gist.github.com/axAilotl/281060607374d4db06b9fc5ad89899d6): a second independent report of the same method.
 - [SparkFun USB-C Breakout](https://github.com/sparkfun/USB-C-Breakout): the boards and their design files.
 
-**General tools:** [picolibc](https://github.com/picolibc/picolibc), [Bleak](https://github.com/hbldh/bleak), [LZ4](https://github.com/lz4/lz4), [libusb](https://github.com/libusb/libusb), [QEMU](https://www.qemu.org), [Alpine Linux](https://alpinelinux.org), [FFmpeg](https://ffmpeg.org) and [qrencode](https://github.com/fukuchi/libqrencode).
+**General tools:** [ArduinoCore-avr](https://github.com/arduino/ArduinoCore-avr), [picolibc](https://github.com/picolibc/picolibc), [Bleak](https://github.com/hbldh/bleak), [LZ4](https://github.com/lz4/lz4), [libusb](https://github.com/libusb/libusb), [QEMU](https://www.qemu.org), [Alpine Linux](https://alpinelinux.org), [FFmpeg](https://ffmpeg.org) and [qrencode](https://github.com/fukuchi/libqrencode).
 
 ## Licence
 
-Our own code is under the [MIT licence](LICENSE). Notices for the code we adapted are in [THIRD_PARTY.md](THIRD_PARTY.md). This repository contains no stock firmware and no Jieli binaries. `firmware/patch.py` quotes short lines of the Jieli kit so that it can find where to edit.
+Our own code is under the [MIT licence](LICENSE). The Arduino text and stream files are under LGPL 2.1. Notices for the code we adapted are in [THIRD_PARTY.md](THIRD_PARTY.md). This repository contains no stock firmware and no Jieli binaries. `firmware/patch.py` quotes short lines of the Jieli kit so that it can find where to edit.
 
 We are not connected with Jieli or with the badge's maker.

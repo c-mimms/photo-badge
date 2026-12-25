@@ -207,9 +207,21 @@ RAM_CODE int __wrap_putchar(int c)
 
 static const struct badge_api api;
 
+static u8 brightness_changed;
+static u8 text_in[256];
+static u8 text_head, text_tail;
+
+static void text_put(u8 c)
+{
+    if ((u8)(text_head + 1) != text_tail) {
+        text_in[text_head++] = c;
+    }
+}
+
 /* The chip runs RAM code only below this limit, which normally ends where the heap starts. */
 static u32 run_program_code(u32 entry, u32 arg)
 {
+    text_tail = text_head;
     u32 high[2];
     for (int core = 0; core < 2; core++) {
         high[core] = CORE_REG(core, RAM_CODE_HIGH);
@@ -218,6 +230,10 @@ static u32 run_program_code(u32 entry, u32 arg)
     u32 r = ((u32 (*)(const struct badge_api *, u32))entry)(&api, arg);
     for (int core = 0; core < 2; core++) {
         CORE_REG(core, RAM_CODE_HIGH) = high[core];
+    }
+    if (brightness_changed) {
+        brightness_changed = 0;
+        lcd_brightness(0xFF);
     }
     return r;
 }
@@ -586,6 +602,10 @@ static void ev_push(u8 code, u8 mask, u16 x, u16 y)
         evq[evq_head].y = y;
         evq_head = next;
     }
+    /* A program may be printing text there. */
+    if (mode == MODE_PROG && last_src == SRC_CDC) {
+        return;
+    }
     u8 msg[6];
     if (code == EV_TOUCH) {
         put_u16(msg, x);
@@ -944,6 +964,49 @@ static void api_free(void *p)
     free(p);
 }
 
+static u32 api_micros(void)
+{
+    static u32 last;
+    u32 ticks, count;
+    do {
+        ticks = jiffies;
+        count = TICK_CNT;
+    } while (ticks != jiffies);
+    u32 us = ticks * 10000 + (u32)((unsigned long long)count * 10000 / TICK_PRD);
+    /* The counter can wrap just before the tick count goes up. */
+    if ((s32)(us - last) < 0 && last - us < 20000) {
+        us = last;
+    }
+    last = us;
+    return us;
+}
+
+/* A host that has stopped reading costs one timeout. Text is then dropped until
+ * the host collects the packet it left behind. */
+static int api_serial_write(const u8 *p, int n)
+{
+    if (usb_silent[SRC_CDC] && !(usb_read_txcsr(usb_id, CDC_DATA_EP_OUT) & TXCSRP_TxPktRdy)) {
+        usb_silent[SRC_CDC] = 0;
+    }
+    return usb_send(SRC_CDC, p, n);
+}
+
+static int api_serial_available(void)
+{
+    return (u8)(text_head - text_tail);
+}
+
+static int api_serial_read(void)
+{
+    return text_head == text_tail ? -1 : text_in[text_tail++];
+}
+
+static void api_brightness(u8 v)
+{
+    brightness_changed = 1;
+    lcd_brightness(v);
+}
+
 static const struct badge_api api = {
     .version = BADGE_VERSION,
     .area = lcd_area,
@@ -962,6 +1025,12 @@ static const struct badge_api api = {
     .flash_read = api_flash_read,
     .malloc = api_malloc,
     .free = api_free,
+    .micros = api_micros,
+    .delay_us = udelay,
+    .serial_write = api_serial_write,
+    .serial_available = api_serial_available,
+    .serial_read = api_serial_read,
+    .brightness = api_brightness,
 };
 
 static void text_center(int y, int scale, u16 fg, const char *s)
@@ -1532,6 +1601,9 @@ static void parse(u8 src)
         switch (ps->state) {
         case 0:
             ps->state = c == 0xB5;
+            if (!ps->state && src == SRC_CDC && mode == MODE_PROG) {
+                text_put(c);
+            }
             continue;
         case 1:
             ps->cmd = c;

@@ -1,0 +1,30 @@
+name=Photo Badge
+version=1.0.0
+
+compiler.path={runtime.platform.path}/tools/pi32v2-llvm/bin/
+compiler.libc={runtime.platform.path}/libc
+compiler.warning_flags=-w
+compiler.warning_flags.none=-w
+compiler.warning_flags.default=
+compiler.warning_flags.more=-Wall
+compiler.warning_flags.all=-Wall -Wextra
+compiler.target=--target=pi32v2 -mcpu=r3
+compiler.flags={compiler.target} -Os -g -MMD -ffunction-sections -fdata-sections -fno-strict-aliasing -nostdlibinc "-isystem{compiler.libc}/include" {compiler.warning_flags} -DF_CPU={build.f_cpu} -DARDUINO={runtime.ide.version} -DARDUINO_{build.board} -DARDUINO_ARCH_{build.arch}
+compiler.c.extra_flags=
+compiler.cpp.extra_flags=
+compiler.S.extra_flags=
+
+recipe.c.o.pattern="{compiler.path}clang" -c -std=gnu11 {compiler.flags} {compiler.c.extra_flags} {includes} "{source_file}" -o "{object_file}"
+recipe.cpp.o.pattern="{compiler.path}clang++" -c -std=gnu++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit {compiler.flags} {compiler.cpp.extra_flags} {includes} "{source_file}" -o "{object_file}"
+recipe.S.o.pattern="{compiler.path}clang" -c {compiler.target} {compiler.S.extra_flags} {includes} "{source_file}" -o "{object_file}"
+recipe.ar.pattern="{compiler.path}llvm-ar" rcs "{archive_file_path}" "{object_file}"
+recipe.c.combine.pattern="{compiler.path}ld.lld" -T "{build.variant.path}/sketch.ld" -e badge_entry -u badge_entry --gc-sections -Map "{build.path}/{build.project_name}.map" {object_files} --start-group "{build.path}/{archive_file}" "{compiler.libc}/lib/libc.a" "{compiler.path}../lib/clang/23/lib/pi32v2/libclang_rt.builtins.a" --end-group -o "{build.path}/{build.project_name}.elf"
+recipe.objcopy.bin.pattern="{compiler.path}llvm-objcopy" -O binary "{build.path}/{build.project_name}.elf" "{build.path}/{build.project_name}.bin"
+recipe.output.tmp_file={build.project_name}.bin
+recipe.output.save_file={build.project_name}.{build.variant}.bin
+recipe.size.pattern="{compiler.path}llvm-size" -A "{build.path}/{build.project_name}.elf"
+recipe.size.regex=^(?:\.text|\.data)\s+([0-9]+).*
+
+tools.badge.upload.params.verbose=
+tools.badge.upload.params.quiet=
+tools.badge.upload.pattern=/usr/bin/python3 "{runtime.platform.path}/tools/upload.py" "{serial.port}" "{build.path}/{build.project_name}.bin"

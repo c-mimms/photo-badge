@@ -5,7 +5,7 @@
 
 #define LCD_W 360
 #define LCD_H 360
-#define BADGE_VERSION 1
+#define BADGE_VERSION 2
 
 #define RGB(r, g, b) ((u16)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
 
@@ -56,6 +56,13 @@ struct badge_api {
     int (*flash_read)(u32 addr, void *buf, u32 n);
     void *(*malloc)(u32 n);
     void (*free)(void *p);
+    /* From version 2 */
+    u32 (*micros)(void);
+    void (*delay_us)(u32 us);
+    int (*serial_write)(const u8 *p, int n);
+    int (*serial_available)(void);
+    int (*serial_read)(void);
+    void (*brightness)(u8 v);
 };
 
 #endif
