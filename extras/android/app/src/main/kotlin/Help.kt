@@ -25,7 +25,7 @@ class HelpWindow(private val activity: MainActivity, private val insert: ((Strin
         addView(list)
     }
     private val field = EditText(activity).apply {
-        hint = "Search, for example circle"
+        hint = "Search the help"
         setSingleLine()
         setTextColor(0xFFFFFFFF.toInt())
         setHintTextColor(QUIET)
@@ -65,8 +65,8 @@ class HelpWindow(private val activity: MainActivity, private val insert: ((Strin
     private fun fill() {
         list.removeAllViews()
         val found = Reference.search(field.text.toString())
-        if (found.isEmpty()) add(activity.label("Nothing matches. Try a shorter word.", 15f, QUIET))
-        else if (insert != null) add(activity.label("Tap a function to put it in your sketch.", 14f, QUIET))
+        if (found.isEmpty()) add(activity.label("No results. Try a shorter or different word.", 15f, QUIET))
+        else if (insert != null) add(activity.label("Tap a function to add an example of it to your sketch.", 14f, QUIET))
         for (topic in found) {
             add(activity.label(topic.title, 18f).apply {
                 setPadding(0, activity.dp(16), 0, 0)
@@ -84,7 +84,7 @@ class HelpWindow(private val activity: MainActivity, private val insert: ((Strin
         }
         return activity.card(use).apply {
             val title = activity.label("", 14f)
-            if (example == null) title.text = entry.title
+            if ('(' !in entry.title) title.text = entry.title
             else {
                 title.typeface = Typeface.MONOSPACE
                 title.text = SpannableString(entry.title).also(::colour)

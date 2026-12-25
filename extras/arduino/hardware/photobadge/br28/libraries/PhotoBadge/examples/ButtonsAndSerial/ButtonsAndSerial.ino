@@ -1,4 +1,4 @@
-// Shows the buttons, and shows the text you type in the Serial Monitor.
+// Shows which buttons you press, and any text you send to it.
 
 const char *names[] = {"UP", "DOWN", "TOP"};
 int before[3];

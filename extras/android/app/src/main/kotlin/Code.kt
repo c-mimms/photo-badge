@@ -56,7 +56,9 @@ class CodeScreen(private val activity: MainActivity) {
 
     fun show() {
         val sketches = folder.listFiles()!!.sortedByDescending { it.lastModified() }
-        val examples = activity.assets.list("examples")!!.map { it.removeSuffix(".ino") }
+        val examples = activity.assets.list("examples")!!
+            .map { it.removeSuffix(".ino") to activity.assets.open("examples/$it").use { file -> file.reader().readText() } }
+            .sortedBy { it.second.length }
         list.removeAllViews()
         list.addView(
             activity.column(
@@ -68,10 +70,9 @@ class CodeScreen(private val activity: MainActivity) {
                 *sketches.map { file ->
                     line(file.nameWithoutExtension, "Changed " + DateUtils.getRelativeTimeSpanString(file.lastModified(), System.currentTimeMillis(), 0).toString().replaceFirstChar(Char::lowercase)) { open(file) }
                 }.toTypedArray(),
-                *(if (sketches.isEmpty()) arrayOf(activity.label("None yet. Start a new one, or tap an example to get your own copy.", 14f, QUIET)) else emptyArray()),
-                section("Examples"),
-                *examples.map { name ->
-                    val text = activity.assets.open("examples/$name.ino").use { it.reader().readText() }
+                *(if (sketches.isEmpty()) arrayOf(activity.label("You have no sketches yet. Tap New sketch, or tap an example to make your own copy of it.", 14f, QUIET)) else emptyArray()),
+                section("Examples, shortest first"),
+                *examples.map { (name, text) ->
                     line(name, text.lineSequence().first().removePrefix("// ")) { create(name, text) }
                 }.toTypedArray(),
                 gap = 8,
@@ -129,7 +130,7 @@ class SketchEditor(private val activity: MainActivity, private val compiler: Com
     private val printed = activity.label("", 12f).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(true) }
     private val printedScroll = ScrollView(activity).apply { addView(printed) }
     private val typed = EditText(activity).apply {
-        hint = "Type to the sketch"
+        hint = "Send text to the sketch"
         setSingleLine()
         textSize = 14f
         setTextColor(0xFFFFFFFF.toInt())

@@ -9,7 +9,9 @@ This works on a Mac today. It needs badge firmware version 2 or later.
 1. Download `pi32v2-llvm-23.1.8-1-macos-arm64.tar.xz` from the [compiler's release page](https://github.com/jvitkauskas/pi32v2-llvm/releases) and unpack it.
 2. From the top folder of this repository, run `sh extras/arduino/install.sh /path/to/pi32v2-llvm-23.1.8-1-macos-arm64`.
 3. Restart the Arduino IDE. Choose the board **Photo Badge** and the badge's port.
-4. Open **File > Examples > PhotoBadge** and upload one.
+4. Open **File > Examples > PhotoBadge** and upload one of the 13 examples.
+
+To test the examples on a Mac without a badge, run `sh extras/arduino/test/test.sh`. It needs ffmpeg.
 
 ```cpp
 void setup() {

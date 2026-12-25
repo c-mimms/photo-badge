@@ -50,7 +50,7 @@ private fun MainActivity.swatches(colors: List<Int>, first: Int, onPick: (Int) -
         dot.isSelected = i == chosen
     }
     dots.forEachIndexed { i, dot ->
-        dot.contentDescription = "Colour ${i + 1}"
+        dot.contentDescription = "Color ${i + 1}"
         dot.setOnClickListener { mark(i); onPick(colors[i]) }
     }
     mark(first)
@@ -220,7 +220,7 @@ class AddScreen(private val activity: MainActivity) {
         "life" to "Cells that grow and die, the Game of Life",
         "orbit" to "Planets around a sun",
         "paint" to "Draw with a finger",
-        "plasma" to "Slow waves of colour",
+        "plasma" to "Slow waves of color",
         "sand" to "Falling sand",
         "tree" to "Christmas tree with lights",
         "globe" to "Snow globe",
