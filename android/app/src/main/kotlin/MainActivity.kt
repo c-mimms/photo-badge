@@ -44,6 +44,7 @@ class MainActivity : Activity(), Session.Screen {
     private lateinit var draw: DrawScreen
     private lateinit var controls: ControlsScreen
     private var editor: View? = null
+    private var watch: () -> Unit = {}
     private var tab = 0
     private val main = Handler(Looper.getMainLooper())
     private val leave = Runnable { session.disconnect() }
@@ -161,6 +162,7 @@ class MainActivity : Activity(), Session.Screen {
 
     private fun select(i: Int) {
         editor = null
+        watch = {}
         tab = i
         show(tabs[i].second)
         tabs.forEachIndexed { n, (label, _) ->
@@ -178,7 +180,9 @@ class MainActivity : Activity(), Session.Screen {
         message.visibility = View.GONE
     }
 
-    fun edit(view: View, scrolls: Boolean = true) {
+    /** watch runs when the state of the badge changes and when a program writes text. */
+    fun edit(view: View, scrolls: Boolean = true, watch: () -> Unit = {}) {
+        this.watch = watch
         editor = (if (scrolls) scroll(view) else view).also { show(it) }
     }
 
@@ -281,6 +285,7 @@ class MainActivity : Activity(), Session.Screen {
     /** Work that starts while the window is open shares it. The window closes when all of that work is finished. */
     private fun showProgress(): ProgressDialog {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        message.visibility = View.GONE
         return (progress ?: ProgressDialog(this).also { progress = it }).also { it.uses++ }
     }
 
@@ -301,7 +306,10 @@ class MainActivity : Activity(), Session.Screen {
         connect.visibility = if (session.state == Session.State.OFF) View.VISIBLE else View.GONE
         library.changed()
         controls.changed()
+        watch()
     }
+
+    override fun printed() = watch()
 
     override fun error(text: String) {
         if (isDestroyed) return

@@ -47,8 +47,9 @@ Numbers have their low byte first, except colours. Colours are 16 bits (5 red, 6
 | `44` | 1 or 0, or nothing | Shows the library or the QR screen, or reads the current mode |
 | `45` | None, or minutes | Trial builds: keeps running, for good or for that long |
 | `46` | None | Stops the running program |
+| `47` | Text | Gives the running program this text as `Serial` input |
 
-The badge also sends messages by itself: `80` for a button event, `81` for a touch, and `90` for a message from a program.
+The badge also sends messages by itself: `80` for a button event, `81` for a touch, `90` for a message from a program, and `91` for text that a program writes to `Serial`. The USB serial port gets that text without the message format. A host that sent its last command over Bluetooth or the bulk interface also gets `91` messages.
 
 > `20`, `21` and `22` have no password, and neither does anything else. Anyone in Bluetooth range can connect, read memory and run code on the badge.
 

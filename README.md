@@ -90,7 +90,7 @@ The app in [android](android) does the same jobs from a phone, over Bluetooth:
 
 - **Library:** see what is on the badge, open it, stop it or delete it.
 - **Add:** crop a photo, cut a clip from a video, write words, or add one of the sample programs. You can also share a photo or video to the app from another app.
-- **Code:** write an Arduino sketch on the phone and tap Run. The app compiles it, sends it to the badge and starts it. If the sketch has a mistake, the app shows the line. The app comes with three examples and works without a computer.
+- **Code:** write an Arduino sketch on the phone and tap Run. The app compiles it, sends it to the badge and starts it. If the sketch has a mistake, the app shows the line. If the sketch uses `Serial`, you can read its text and type back. The app comes with three examples and works without a computer.
 - **Draw:** draw with a finger and see it on the badge as you go.
 - **Controls:** brightness, sleep, restart and power off.
 
@@ -142,7 +142,7 @@ void loop() {
 | Touch | `Screen.touched()`, `Screen.touchX()`, `Screen.touchY()` |
 | Buttons | `digitalRead(BUTTON_UP)`, `BUTTON_DOWN`, `BUTTON_TOP`. A pressed button reads `HIGH`, or `LOW` after `pinMode(pin, INPUT_PULLUP)`. |
 | `LED_BUILTIN` | A dot near the bottom of the screen, because the badge has no light. |
-| `Serial` | The USB port. `printf()` goes there too. |
+| `Serial` | The USB port, and the phone app if it started the sketch. `printf()` goes there too. |
 
 The limits:
 

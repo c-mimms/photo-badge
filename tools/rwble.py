@@ -25,7 +25,7 @@ class Badge:
                 return
             f = self.buf[1], self.buf[4:4 + n]
             self.buf = self.buf[4 + n:]
-            if f[0] in (0x80, 0x81):
+            if f[0] in (0x80, 0x81, 0x90, 0x91):
                 log("event", hex(f[0]), f[1].hex())
             else:
                 self.q.put_nowait(f)

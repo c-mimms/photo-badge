@@ -18,6 +18,9 @@ class Badge(private val send: (ByteArray) -> Unit) {
 
     @Volatile private var closed = false
 
+    /** Gets what the running program writes to Serial. Runs on the thread that delivers received bytes. */
+    @Volatile var onText: (ByteArray) -> Unit = {}
+
     fun close() {
         closed = true
         replies.put(Reply(-1, ByteArray(0)))
@@ -36,7 +39,8 @@ class Badge(private val send: (ByteArray) -> Unit) {
             val n = u16(input, at + 2)
             if (input.size - at < 4 + n) break
             val command = input[at + 1].toInt() and 255
-            if (command !in 0x80..0x90) replies.put(Reply(command, input.copyOfRange(at + 4, at + 4 + n)))
+            val payload = input.copyOfRange(at + 4, at + 4 + n)
+            if (command == 0x91) onText(payload) else if (command !in 0x80..0x90) replies.put(Reply(command, payload))
             at += 4 + n
         }
         input = input.copyOfRange(at, input.size)

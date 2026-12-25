@@ -9,7 +9,9 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
@@ -28,6 +30,8 @@ private const val FRESH = """void setup() {
 void loop() {
 }
 """
+
+private val SERIAL = Regex("\\bSerial\\b|\\bprintf\\b")
 
 /** The sketches on this phone, and the examples. */
 class CodeScreen(private val activity: MainActivity) {
@@ -75,7 +79,7 @@ class CodeScreen(private val activity: MainActivity) {
         open(file)
     }
 
-    private fun open(file: File) = activity.edit(SketchEditor(activity, compiler, file).view, scrolls = false)
+    private fun open(file: File) = SketchEditor(activity, compiler, file).let { activity.edit(it.view, scrolls = false, watch = it::showPrinted) }
 }
 
 class SketchEditor(private val activity: MainActivity, private val compiler: Compiler, private val file: File) {
@@ -94,6 +98,31 @@ class SketchEditor(private val activity: MainActivity, private val compiler: Com
         setPadding(p, p / 2, p, p / 2)
         visibility = View.GONE
     }
+    private val sent = activity.getSharedPreferences("sent", Context.MODE_PRIVATE)
+    private val printed = activity.label("", 12f).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(true) }
+    private val printedScroll = ScrollView(activity).apply { addView(printed) }
+    private val typed = EditText(activity).apply {
+        hint = "Type to the sketch"
+        setSingleLine()
+        textSize = 14f
+        setTextColor(0xFFFFFFFF.toInt())
+        setHintTextColor(QUIET)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = EditorInfo.IME_ACTION_SEND
+        setOnEditorActionListener { _, _, key -> if (key == null || key.action == KeyEvent.ACTION_DOWN) type(); true }
+    }
+    private val serial = activity.column(gap = 0).apply {
+        background = pill(PANEL, activity.dp(14).toFloat())
+        val p = activity.dp(12)
+        setPadding(p, p / 2, p, p / 2)
+        addView(printedScroll, LinearLayout.LayoutParams(MATCH_PARENT, activity.dp(110)))
+        addView(LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(typed, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(activity.button("Send") { type() })
+        })
+        visibility = View.GONE
+    }
     val view = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         val buttons = LinearLayout(activity).apply {
@@ -105,6 +134,29 @@ class SketchEditor(private val activity: MainActivity, private val compiler: Com
         addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(problems, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = activity.dp(8) })
         addView(code, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = activity.dp(8) })
+        addView(serial, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = activity.dp(8) })
+    }
+
+    init {
+        showPrinted()
+    }
+
+    /** Only for a sketch that uses Serial, after this app has started it. */
+    fun showPrinted() {
+        val source = activity.session.printed.source
+        val ours = source != null && source == sent.getString(name, null)
+        serial.visibility = if (ours && SERIAL.containsMatchIn(code.text)) View.VISIBLE else View.GONE
+        if (!ours) return
+        val text = activity.session.printed.text()
+        if (text == printed.text.toString()) return
+        val atEnd = !printedScroll.canScrollVertically(1)
+        printed.text = text
+        if (atEnd) printedScroll.post { printedScroll.scrollTo(0, printed.height) }
+    }
+
+    private fun type() {
+        activity.session.type(typed.text.toString())
+        typed.text.clear()
     }
 
     private fun run() {
@@ -113,8 +165,7 @@ class SketchEditor(private val activity: MainActivity, private val compiler: Com
         activity.prepare({ report -> compiler.build(name, text, report) }) { result ->
             show(result.problems)
             val program = result.program ?: return@prepare
-            val sent = activity.getSharedPreferences("sent", Context.MODE_PRIVATE)
-            activity.send(name, Kind.PROGRAM, 0, 0, sent.getString(name, null), { sent.edit().putString(name, it.key).apply() }) { program }
+            activity.send(name, Kind.PROGRAM, 0, 0, sent.getString(name, null), { sent.edit().putString(name, it.key).apply(); showPrinted() }) { program }
         }
     }
 
@@ -135,7 +186,7 @@ class SketchEditor(private val activity: MainActivity, private val compiler: Com
     private fun confirmDelete() {
         AlertDialog.Builder(activity).setTitle("Delete the sketch $name?")
             .setMessage("This removes the code from this phone. You cannot undo it. The program stays on the badge.")
-            .setPositiveButton("Delete") { _, _ -> file.delete(); activity.getSharedPreferences("sent", Context.MODE_PRIVATE).edit().remove(name).apply(); activity.closeEditor() }
+            .setPositiveButton("Delete") { _, _ -> file.delete(); sent.edit().remove(name).apply(); activity.closeEditor() }
             .setNegativeButton("Keep", null).show()
     }
 }

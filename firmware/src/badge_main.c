@@ -981,10 +981,14 @@ static u32 api_micros(void)
     return us;
 }
 
-/* A host that has stopped reading costs one timeout. Text is then dropped until
+/* The serial port gets plain text. A host that uses another link also gets messages.
+ * A host that has stopped reading costs one timeout. Text is then dropped until
  * the host collects the packet it left behind. */
 static int api_serial_write(const u8 *p, int n)
 {
+    if (last_src != SRC_CDC) {
+        reply(last_src, 0x91, p, n);
+    }
     if (usb_silent[SRC_CDC] && !(usb_read_txcsr(usb_id, CDC_DATA_EP_OUT) & TXCSRP_TxPktRdy)) {
         usb_silent[SRC_CDC] = 0;
     }
@@ -1354,7 +1358,7 @@ static int ram_range_ok(u32 a, u32 n)
 
 static int allowed_in_program(u8 cmd)
 {
-    return cmd == 0x01 || cmd == 0x02 || cmd == 0x20 || (cmd >= 0x40 && cmd <= 0x42) || cmd == 0x45 || cmd == 0x46;
+    return cmd == 0x01 || cmd == 0x02 || cmd == 0x20 || (cmd >= 0x40 && cmd <= 0x42) || (cmd >= 0x45 && cmd <= 0x47);
 }
 
 static void handle_frame(u8 src, u8 cmd, u8 *p, u16 n)
@@ -1546,6 +1550,12 @@ static void handle_frame(u8 src, u8 cmd, u8 *p, u16 n)
         break;
     case 0x46:
         exit_req = 1;
+        reply_status(src, cmd, 0);
+        break;
+    case 0x47:
+        for (int i = 0; i < n; i++) {
+            text_put(p[i]);
+        }
         reply_status(src, cmd, 0);
         break;
     case 0x41:

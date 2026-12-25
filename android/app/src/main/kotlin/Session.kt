@@ -18,7 +18,9 @@ import photobadge.SIDE
 import photobadge.Status
 import java.io.File
 import java.io.IOException
+import java.util.Timer
 import java.util.concurrent.CancellationException
+import kotlin.concurrent.schedule
 
 /** The connection to one badge and what the app knows about it. Fields change on the main thread only. */
 class Session(private val context: Context, private val screen: Screen) {
@@ -27,6 +29,7 @@ class Session(private val context: Context, private val screen: Screen) {
         fun error(message: String)
         fun choose(badges: List<BluetoothDevice>)
         fun thumbnail(item: Item)
+        fun printed()
     }
 
     enum class State { OFF, CONNECTING, ON }
@@ -42,6 +45,8 @@ class Session(private val context: Context, private val screen: Screen) {
         private set
     var showing: Item? = null
         private set
+    /** What the last program that this app started has written to Serial. */
+    val printed = Printed { worker.ui { screen.printed() } }
     val thumbnails = mutableMapOf<Item, Bitmap>()
 
     var visible = false
@@ -78,6 +83,7 @@ class Session(private val context: Context, private val screen: Screen) {
         link = fresh
         fresh.connect()
         val badge = fresh.badge
+        badge.onText = printed::add
         try {
             badge.status()
         } catch (e: NoReply) {
@@ -178,6 +184,7 @@ class Session(private val context: Context, private val screen: Screen) {
     }
 
     fun open(item: Item) = act { badge ->
+        printed.clear(item)
         Library(badge).open(item)
         worker.ui { showing = item }
         Thread.sleep(300)
@@ -199,6 +206,9 @@ class Session(private val context: Context, private val screen: Screen) {
         refresh(badge)
     }
 
+    /** Reaches the program as Serial input. */
+    fun type(line: String) = act { it.run(0x47, "$line\n".toByteArray()) }
+
     fun add(kind: Kind, name: String, data: ByteArray, fps: Int, frames: Int, replace: String?, progress: (Float) -> Boolean, done: (Item) -> Unit) = act { badge ->
         try {
             badge.stopProgram()
@@ -208,6 +218,7 @@ class Session(private val context: Context, private val screen: Screen) {
                 throw IOException("This needs ${megabytes(Library.space(data.size))}. The largest free piece on the badge is ${megabytes(room)}.")
             }
             val item = library.add(kind, name, data, fps, frames, replace, progress)
+            printed.clear(item)
             library.open(item)
             worker.ui { showing = item; done(item) }
             Thread.sleep(300)
@@ -249,3 +260,37 @@ class Session(private val context: Context, private val screen: Screen) {
 }
 
 fun megabytes(bytes: Int) = if (bytes < 1024 * 1024) "${(bytes + 1023) / 1024} KB" else "%.1f MB".format(bytes / 1048576f)
+
+/** The last 8 KB of a program's text. Tells the screen at most ten times a second. */
+class Printed(private val changed: () -> Unit) {
+    private var bytes = ByteArray(0)
+    private var waiting = false
+
+    /** The key of the program that wrote the text. */
+    @Volatile var source: String? = null
+        private set
+
+    @Synchronized
+    fun clear(item: Item) {
+        bytes = ByteArray(0)
+        source = item.key
+    }
+
+    @Synchronized
+    fun add(more: ByteArray) {
+        bytes = (bytes + more).let { it.copyOfRange(maxOf(0, it.size - 8192), it.size) }
+        if (waiting) return
+        waiting = true
+        timer.schedule(100) {
+            synchronized(this@Printed) { waiting = false }
+            changed()
+        }
+    }
+
+    @Synchronized
+    fun text() = String(bytes).replace("\r", "")
+
+    private companion object {
+        val timer = Timer(true)
+    }
+}
