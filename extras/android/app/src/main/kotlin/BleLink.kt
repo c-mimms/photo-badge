@@ -37,10 +37,11 @@ class BleLink(private val context: Context, private val device: BluetoothDevice,
 
     val badge = Badge(::send)
 
-    fun connect() {
-        val g = device.connectGatt(context, false, this, BluetoothDevice.TRANSPORT_LE) ?: throw IOException("Bluetooth is off.")
+    /** With patient, Android waits for the badge to come into range, for up to a day. */
+    fun connect(patient: Boolean = false) {
+        val g = device.connectGatt(context, patient, this, BluetoothDevice.TRANSPORT_LE) ?: throw IOException("Bluetooth is off.")
         gatt = g
-        await("connected", 15)
+        await("connected", if (patient) 86_400 else 15)
         g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         if (g.requestMtu(517)) packet = minOf(await("mtu", 10) - 3, 512)
         val service = findService(g) ?: run {
@@ -54,6 +55,14 @@ class BleLink(private val context: Context, private val device: BluetoothDevice,
         await("subscribed", 10)
         ready = true
         Log.i(TAG, "connected, $packet bytes per packet")
+    }
+
+    /** Ends connect() early. Works from any thread. */
+    fun cancel() = events.put("lost" to 0)
+
+    /** Saves battery while the app only waits for the badge. */
+    fun rest(on: Boolean) {
+        if (ready) gatt?.requestConnectionPriority(if (on) BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER else BluetoothGatt.CONNECTION_PRIORITY_HIGH)
     }
 
     private fun findService(g: BluetoothGatt): BluetoothGattService? {
@@ -108,6 +117,7 @@ class BleLink(private val context: Context, private val device: BluetoothDevice,
 
     override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, state: Int) {
         Log.i(TAG, "connection state $state, status $status")
+        context.stayAwake(20_000)
         if (state == BluetoothProfile.STATE_CONNECTED) {
             events.put("connected" to status)
         } else if (state == BluetoothProfile.STATE_DISCONNECTED) {

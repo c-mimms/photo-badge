@@ -234,18 +234,21 @@ class AddScreen(private val activity: MainActivity) {
         activity.button("Video", main = true) { activity.pick(video = true) },
         activity.button("Words", main = true) { activity.edit(WordsEditor(activity).view) },
         activity.label("Programs", 18f).apply { setPadding(0, activity.dp(16), 0, 0) },
-        *samples.map { (file, about) -> sample(file, about) }.toTypedArray(),
+        sample("Pet", "A pet that hatches from an egg") { activity.addSketch("Pet") },
+        *samples.map { (file, about) ->
+            sample(file.uppercase(), about) {
+                activity.send(file, Kind.PROGRAM, 0, 0) { activity.assets.open("programs/$file.bin").use { it.readBytes() } }
+            }
+        }.toTypedArray(),
         activity.button("Program file from this phone") { activity.pickProgram() },
         activity.label("Only add program files you trust. A program can use the whole badge.", 13f, QUIET),
     ).apply { setPadding(0, activity.dp(8), 0, activity.dp(24)) }
 
-    private fun sample(file: String, about: String) = LinearLayout(activity).apply {
+    private fun sample(name: String, about: String, add: () -> Unit) = LinearLayout(activity).apply {
         gravity = Gravity.CENTER_VERTICAL
-        val words = activity.column(activity.label(file.uppercase(), 15f), activity.label(about, 13f, QUIET), gap = 2)
+        val words = activity.column(activity.label(name.uppercase(), 15f), activity.label(about, 13f, QUIET), gap = 2)
         addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(activity.button("Add") {
-            activity.send(file, Kind.PROGRAM, 0, 0) { activity.assets.open("programs/$file.bin").use { it.readBytes() } }
-        }.apply { contentDescription = "Add $file" })
+        addView(activity.button("Add", onClick = add).apply { contentDescription = "Add $name" })
     }
 
     companion object {
@@ -478,6 +481,11 @@ class ControlsScreen(private val activity: MainActivity) {
 
     val view = activity.column(
         power,
+        activity.label("Use the badge with this phone", 16f),
+        activity.row(
+            activity.button("Camera remote", main = true) { activity.openCamera() },
+            activity.button("Find my phone", main = true) { FinderScreen(activity).let { activity.edit(it.view, watch = it::changed) } },
+        ),
         activity.label("Brightness", 16f),
         activity.slider(245, 245) { level = it + 10; bright() },
         sleep,

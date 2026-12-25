@@ -17,11 +17,9 @@ class Worker {
     private val order = AtomicLong()
     private val main = Handler(Looper.getMainLooper())
 
-    @Volatile private var running = true
-
     init {
         thread(name = "badge") {
-            while (running) {
+            while (true) {
                 try {
                     queue.take().work()
                 } catch (e: Exception) {
@@ -35,16 +33,11 @@ class Worker {
         queue.put(Task(background, order.getAndIncrement(), work))
     }
 
-    fun ui(work: () -> Unit) {
-        main.post(work)
+    fun ui(delayMs: Long = 0, work: () -> Unit) {
+        main.postDelayed(work, delayMs)
     }
 
     fun dropBackground() {
         queue.removeIf { it.background }
-    }
-
-    fun finish(last: () -> Unit) = post {
-        last()
-        running = false
     }
 }

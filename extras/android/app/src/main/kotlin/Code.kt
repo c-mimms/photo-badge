@@ -47,7 +47,6 @@ private val SERIAL = Regex("\\bSerial\\b|\\bprintf\\b")
 /** The sketches on this phone, and the examples. */
 class CodeScreen(private val activity: MainActivity) {
     private val folder = File(activity.filesDir, "sketches").apply { mkdirs() }
-    private val compiler = Compiler(activity.applicationContext)
     private val list = activity.column()
     val view = ScrollView(activity).apply {
         isVerticalScrollBarEnabled = false
@@ -93,7 +92,7 @@ class CodeScreen(private val activity: MainActivity) {
         open(file)
     }
 
-    private fun open(file: File) = SketchEditor(activity, compiler, file, ::open).let { activity.edit(it.view, scrolls = false, watch = it::changed) }
+    private fun open(file: File) = SketchEditor(activity, activity.compiler, file, ::open).let { activity.edit(it.view, scrolls = false, watch = it::changed) }
 }
 
 private fun File.free(name: String): File {

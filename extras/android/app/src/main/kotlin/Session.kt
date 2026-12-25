@@ -1,7 +1,13 @@
 package photobadge.app
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
@@ -20,10 +26,11 @@ import java.io.File
 import java.io.IOException
 import java.util.Timer
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.schedule
 
 /** The connection to one badge and what the app knows about it. Fields change on the main thread only. */
-class Session(private val context: Context, private val screen: Screen) {
+class Session private constructor(private val context: Context) {
     interface Screen {
         fun changed()
         fun error(message: String)
@@ -31,6 +38,9 @@ class Session(private val context: Context, private val screen: Screen) {
         fun thumbnail(item: Item)
         fun printed()
     }
+
+    /** Null while the app has no window. */
+    var screen: Screen? = null
 
     enum class State { OFF, CONNECTING, ON }
 
@@ -46,25 +56,60 @@ class Session(private val context: Context, private val screen: Screen) {
     var showing: Item? = null
         private set
     /** What the last program that this app started has written to Serial. */
-    val printed = Printed { worker.ui { screen.printed() } }
+    val printed = Printed { worker.ui { screen?.printed() } }
     val thumbnails = mutableMapOf<Item, Bitmap>()
 
     var visible = false
+        set(value) {
+            field = value
+            link?.rest(!value)
+        }
+    val ringer = Ringer(context)
+    private val answering = AtomicBoolean()
+    private var line = ""
+
+    /** True while the app waits for the badge to come into range. */
+    var waiting = false
+        private set
+    @Volatile private var hurried = false
+    @Volatile private var attempt = 0
     @Volatile private var link: BleLink? = null
     private val settings = context.getSharedPreferences("badge", Context.MODE_PRIVATE)
 
+    init {
+        val restarted = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (waiting && intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, 0) == BluetoothAdapter.STATE_ON) link?.cancel()
+            }
+        }
+        context.registerReceiver(restarted, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+    }
+
+    /** Stay connected in the background, so that the badge can always find this phone. */
+    var stays
+        get() = settings.getBoolean("stays", false)
+        set(value) {
+            settings.edit().putBoolean("stays", value).apply()
+            if (!value && waiting) disconnect()
+        }
+
     fun connect(chosen: BluetoothDevice? = null) {
+        if (waiting) {
+            visible = true
+            hurried = true
+            link?.cancel()
+        }
         if (state != State.OFF) return
         state = State.CONNECTING
         visible = true
-        screen.changed()
+        screen?.changed()
         worker.post {
             try {
                 val saved = settings.getString("address", null)
                 val found = chosen?.let { listOf(it) } ?: BleLink.scan(context, saved)
                 if (found.isEmpty()) throw IOException("No badge found. Press a button on the badge to wake it, then tap Connect.")
                 if (chosen == null && (found.size > 1 || saved != null && found[0].address != saved)) {
-                    worker.ui { state = State.OFF; screen.changed(); screen.choose(found) }
+                    worker.ui { state = State.OFF; screen?.changed(); screen?.choose(found) }
                     return@post
                 }
                 openPatiently(found[0])
@@ -72,7 +117,34 @@ class Session(private val context: Context, private val screen: Screen) {
                 Log.e(TAG, "connect", e)
                 link?.close()
                 link = null
-                worker.ui { state = State.OFF; screen.changed(); screen.error(explain(e)) }
+                worker.ui { state = State.OFF; screen?.changed(); screen?.error(explain(e)); if (stays) awaitBadge() }
+            }
+        }
+    }
+
+    /** Connects as soon as the saved badge comes into range. */
+    fun awaitBadge() {
+        val address = settings.getString("address", null)
+        if (state != State.OFF || address == null) return
+        val mine = ++attempt
+        state = State.CONNECTING
+        waiting = true
+        hurried = false
+        screen?.changed()
+        worker.post {
+            try {
+                val bluetooth = context.getSystemService(BluetoothManager::class.java).adapter ?: throw IOException("Bluetooth is off.")
+                open(bluetooth.getRemoteDevice(address)) { !hurried && attempt == mine }
+            } catch (e: Exception) {
+                Log.w(TAG, "still waiting", e)
+                link?.close()
+                link = null
+                worker.ui {
+                    if (attempt != mine) return@ui
+                    waiting = false
+                    state = State.OFF
+                    if (hurried) connect() else worker.ui(15_000) { if (stays) awaitBadge() }
+                }
             }
         }
     }
@@ -92,13 +164,16 @@ class Session(private val context: Context, private val screen: Screen) {
         open(device)
     }
 
-    private fun open(device: BluetoothDevice) {
+    /** With wanted, it waits for the badge to come into range, unless wanted has become false. */
+    private fun open(device: BluetoothDevice, wanted: (() -> Boolean)? = null) {
         lateinit var fresh: BleLink
         fresh = BleLink(context, device) { worker.ui { if (link === fresh && state == State.ON) lost() } }
         link = fresh
-        fresh.connect()
+        if (wanted?.invoke() == false) throw IOException("No longer waiting.")
+        fresh.connect(patient = wanted != null)
         val badge = fresh.badge
-        badge.onText = printed::add
+        badge.onText = { printed.add(it); hear(it) }
+        badge.onInput = { command, data -> onInput(command, data) }
         try {
             Log.i(TAG, badge.status().health)
         } catch (e: NoReply) {
@@ -108,22 +183,60 @@ class Session(private val context: Context, private val screen: Screen) {
         badge.command(0x12, byteArrayOf(1))
         settings.edit().putString("address", device.address).apply()
         refresh(badge)
-        worker.ui { state = State.ON; screen.changed() }
+        worker.ui {
+            if (link !== fresh) return@ui
+            state = State.ON
+            waiting = false
+            fresh.rest(!visible)
+            screen?.changed()
+        }
+    }
+
+    /** Buttons and touches on the badge. Runs on a Bluetooth thread. */
+    @Volatile var onInput: (Int, ByteArray) -> Unit = { _, _ -> }
+
+    /** The FindPhone sketch writes FIND, or FIND RING, and expects a line with the signal strength. */
+    private fun hear(text: ByteArray) {
+        line = (line + String(text)).takeLast(200)
+        while ('\n' in line) {
+            val said = line.substringBefore('\n').trim()
+            line = line.substringAfter('\n')
+            if (said != "FIND" && said != "FIND RING") continue
+            context.stayAwake(10_000)
+            worker.ui { ringer.asked(said == "FIND RING") }
+            answer()
+        }
+    }
+
+    private fun answer() {
+        val here = link ?: return
+        if (!answering.compareAndSet(false, true)) return
+        worker.post {
+            answering.set(false)
+            try {
+                here.badge.run(0x47, "${here.badge.status().signal}${if (ringer.found) " F" else ""}\n".toByteArray())
+            } catch (e: IOException) {
+                Log.w(TAG, "no answer to the finder", e)
+            }
+        }
     }
 
     private fun lost() {
         disconnect()
-        if (visible) worker.ui { connect() }
+        if (visible) worker.ui { connect() } else if (stays) worker.ui { awaitBadge() }
     }
 
     fun disconnect() {
+        attempt++
         val old = link
         link = null
+        old?.cancel()
+        waiting = false
         worker.dropBackground()
         worker.post { old?.close() }
         state = State.OFF
         status = null
-        screen.changed()
+        screen?.changed()
     }
 
     fun forget() {
@@ -135,18 +248,11 @@ class Session(private val context: Context, private val screen: Screen) {
         connect()
     }
 
-    fun close() {
-        val old = link
-        link = null
-        worker.dropBackground()
-        worker.finish { old?.close() }
-    }
-
     /** Runs work on the badge thread and reports a failure on the screen. */
     fun act(work: (Badge) -> Unit) {
         val here = link
         if (here == null || state != State.ON) {
-            screen.error("The badge is not connected.")
+            screen?.error("The badge is not connected.")
             connect()
             return
         }
@@ -154,10 +260,10 @@ class Session(private val context: Context, private val screen: Screen) {
             try {
                 work(here.badge)
             } catch (e: CancellationException) {
-                worker.ui { screen.error("Cancelled.") }
+                worker.ui { screen?.error("Cancelled.") }
             } catch (e: Exception) {
                 Log.e(TAG, "action", e)
-                worker.ui { screen.error(explain(e)) }
+                worker.ui { screen?.error(explain(e)) }
             }
         }
     }
@@ -199,7 +305,7 @@ class Session(private val context: Context, private val screen: Screen) {
                 showing = showing?.takeIf { it in list }
                 loadThumbnails(badge)
             }
-            screen.changed()
+            screen?.changed()
         }
     }
 
@@ -259,7 +365,7 @@ class Session(private val context: Context, private val screen: Screen) {
                     val picture = BitmapFactory.decodeFile(file.path) ?: draw(Library(badge).firstFrame(item)).also { small ->
                         file.outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     }
-                    worker.ui { thumbnails[item] = picture; screen.thumbnail(item) }
+                    worker.ui { thumbnails[item] = picture; screen?.thumbnail(item) }
                 } catch (e: Busy) {
                     worker.dropBackground()
                 } catch (e: Closed) {
@@ -276,8 +382,14 @@ class Session(private val context: Context, private val screen: Screen) {
         return Bitmap.createScaledBitmap(full, 240, 240, true)
     }
 
-    private companion object {
-        const val TRIES = 3
+    companion object {
+        private const val TRIES = 3
+
+        @SuppressLint("StaticFieldLeak")
+        private var only: Session? = null
+
+        /** The window and the background service share one session. */
+        fun of(context: Context) = only ?: Session(context.applicationContext).also { only = it }
     }
 
     private fun explain(e: Exception) = (e as? IOException)?.message ?: "Something went wrong: ${e.message ?: e.javaClass.simpleName}"

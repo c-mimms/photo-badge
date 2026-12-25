@@ -51,7 +51,8 @@ class MainActivity : Activity(), Session.Screen {
         private set
     private var tab = 0
     private val main = Handler(Looper.getMainLooper())
-    private val leave = Runnable { session.disconnect() }
+    val compiler by lazy { Compiler(applicationContext) }
+    private val leave = Runnable { if (!session.stays) session.disconnect() }
     private val look = object : Runnable {
         override fun run() {
             if (progress == null) session.checkMode()
@@ -63,7 +64,8 @@ class MainActivity : Activity(), Session.Screen {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        session = Session(applicationContext, this)
+        session = Session.of(this)
+        session.screen = this
         library = LibraryScreen(this)
         code = CodeScreen(this)
         draw = DrawScreen(this)
@@ -119,7 +121,9 @@ class MainActivity : Activity(), Session.Screen {
         main.removeCallbacks(leave)
         session.visible = true
         main.postDelayed(look, 4000)
-        if (session.state == Session.State.OFF && !asked) start()
+        session.ringer.found()
+        if (session.stays) FinderService.start(this)
+        if ((session.state == Session.State.OFF || session.waiting) && !asked) start()
     }
 
     /** The badge accepts one phone at a time, so let go of it after two minutes in the background. */
@@ -133,7 +137,10 @@ class MainActivity : Activity(), Session.Screen {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         draw.close()
-        session.close()
+        if (session.screen === this) {
+            session.screen = null
+            if (!session.stays) session.disconnect()
+        }
         super.onDestroy()
     }
 
@@ -152,9 +159,25 @@ class MainActivity : Activity(), Session.Screen {
     }
 
     override fun onRequestPermissionsResult(request: Int, permissions: Array<String>, results: IntArray) {
+        if (request == ASK_CAMERA) {
+            if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) openCamera()
+            else error("The camera remote needs the Camera permission. You can allow it in the phone's settings for this app.")
+        }
         if (request != ASK_BLUETOOTH || results.isEmpty()) return
         if (results.all { it == PackageManager.PERMISSION_GRANTED }) start()
         else error("The app needs the Nearby devices permission to reach the badge. You can allow it in the phone's settings for this app.")
+    }
+
+    fun openCamera() {
+        if (!isConnected()) return
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) edit(CameraScreen(this).view)
+        else requestPermissions(arrayOf(Manifest.permission.CAMERA), ASK_CAMERA)
+    }
+
+    /** Without this permission the background connection still works, but its notifications stay hidden. */
+    fun askForNotifications() {
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTIFICATIONS)
     }
 
     private fun tabLabel(name: String, i: Int) = label(name, 15f).apply {
@@ -277,6 +300,18 @@ class MainActivity : Activity(), Session.Screen {
         }
     }
 
+    /** Compiles one of the example sketches and puts it on the badge in place of its last version. */
+    fun addSketch(name: String, done: () -> Unit = { select(LIBRARY) }) {
+        if (!isConnected()) return
+        val sent = getSharedPreferences("tools", MODE_PRIVATE)
+        prepare({ report ->
+            val text = assets.open("examples/$name.ino").use { it.reader().readText() }
+            compiler.build(name, text, report).let { it.program ?: throw java.io.IOException(it.problems.first().text) }
+        }) { program ->
+            send(name, Kind.PROGRAM, 0, 0, sent.getString(name, null), { sent.edit().putString(name, it.key).apply(); done() }) { program }
+        }
+    }
+
     private fun isConnected(): Boolean {
         if (session.state == Session.State.ON) return true
         error("The badge is not connected.")
@@ -317,13 +352,18 @@ class MainActivity : Activity(), Session.Screen {
         if (!session.visible) main.postDelayed(leave, 120_000)
     }
 
+    private var wasConnected = false
+
     override fun changed() {
+        val connected = session.state == Session.State.ON
+        if (connected && !wasConnected) message.visibility = View.GONE
+        wasConnected = connected
         heading.text = when (session.state) {
             Session.State.OFF -> "No badge"
-            Session.State.CONNECTING -> "Looking for your badge…"
+            Session.State.CONNECTING -> if (session.waiting) "Waiting for your badge…" else "Looking for your badge…"
             Session.State.ON -> session.showing?.name?.takeIf { session.status?.mode in listOf(Mode.ITEM, Mode.PROGRAM) } ?: "Badge connected"
         }
-        connect.visibility = if (session.state == Session.State.OFF) View.VISIBLE else View.GONE
+        connect.visibility = if (session.state == Session.State.OFF || session.waiting) View.VISIBLE else View.GONE
         library.changed()
         controls.changed()
         watch()
@@ -357,6 +397,8 @@ class MainActivity : Activity(), Session.Screen {
         private const val PICK_PHOTO = 3
         private const val PICK_VIDEO = 4
         private const val PICK_PROGRAM = 5
+        private const val ASK_CAMERA = 6
+        private const val ASK_NOTIFICATIONS = 7
     }
 }
 

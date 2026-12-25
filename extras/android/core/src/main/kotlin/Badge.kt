@@ -21,6 +21,9 @@ class Badge(private val send: (ByteArray) -> Unit) {
     /** Gets what the running program writes to Serial. Runs on the thread that delivers received bytes. */
     @Volatile var onText: (ByteArray) -> Unit = {}
 
+    /** Gets each press of a button (0x80) and each touch (0x81). Runs on the same thread as onText. */
+    @Volatile var onInput: (Int, ByteArray) -> Unit = { _, _ -> }
+
     fun close() {
         closed = true
         replies.put(Reply(-1, ByteArray(0)))
@@ -40,7 +43,12 @@ class Badge(private val send: (ByteArray) -> Unit) {
             if (input.size - at < 4 + n) break
             val command = input[at + 1].toInt() and 255
             val payload = input.copyOfRange(at + 4, at + 4 + n)
-            if (command == 0x91) onText(payload) else if (command !in 0x80..0x90) replies.put(Reply(command, payload))
+            when (command) {
+                0x91 -> onText(payload)
+                0x80, 0x81 -> onInput(command, payload)
+                in 0x82..0x90 -> Unit
+                else -> replies.put(Reply(command, payload))
+            }
             at += 4 + n
         }
         input = input.copyOfRange(at, input.size)
@@ -119,8 +127,13 @@ class Status(p: ByteArray) {
     val mode = Mode.entries.getOrElse(p[26].toInt()) { Mode.QR }
     val sleeps = p[27].toInt() == 1
     val items = p[25].toInt() and 255
+    val programArea = u32(p, 6)
+    val functions = u32(p, 28)
+
+    /** How strongly the badge hears this phone, in dBm. 0 means that it does not know. */
+    val signal = if (p.size < 42) 0 else p[41].toInt()
     val hasUsbPower = p[36].toInt() and 3 != 0
 
     /** Tells a restarted badge from a weak signal in the log. */
-    val health = if (p.size < 42) "" else "up ${u16(p, 37) + (u16(p, 39) shl 16)} s, signal ${p[41]} dBm, battery ${u16(p, 34)}, usb $hasUsbPower"
+    val health = if (p.size < 42) "" else "up ${u16(p, 37) + (u16(p, 39) shl 16)} s, signal $signal dBm, battery ${u16(p, 34)}, usb $hasUsbPower"
 }
