@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
@@ -42,16 +43,35 @@ class BleLink(private val context: Context, private val device: BluetoothDevice,
         await("connected", 15)
         g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         if (g.requestMtu(517)) packet = minOf(await("mtu", 10) - 3, 512)
-        g.discoverServices()
-        await("services", 15)
-        val service = g.getService(uuid("af30")) ?: g.services.find { it.getCharacteristic(uuid("ae01")) != null }
-        output = service?.getCharacteristic(uuid("ae01")) ?: throw IOException("This is not a badge.")
-        val input = service.getCharacteristic(uuid("ae02")) ?: throw IOException("This is not a badge.")
+        val service = findService(g) ?: run {
+            forgetServices(g)
+            findService(g)
+        } ?: throw IOException("This is not a badge, or it has the original firmware.")
+        output = service.getCharacteristic(uuid("ae01"))
+        val input = service.getCharacteristic(uuid("ae02"))
         g.setCharacteristicNotification(input, true)
         g.writeDescriptor(input.getDescriptor(uuid("2902")), BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
         await("subscribed", 10)
         ready = true
         Log.i(TAG, "connected, $packet bytes per packet")
+    }
+
+    private fun findService(g: BluetoothGatt): BluetoothGattService? {
+        g.discoverServices()
+        await("services", 15)
+        return g.services.find { it.getCharacteristic(uuid("ae01")) != null && it.getCharacteristic(uuid("ae02")) != null }
+    }
+
+    /**
+     * Android saves the service list of a badge it knows, so after a firmware change it can hold the old one.
+     * BluetoothGatt.refresh() deletes that list. It is not in the public interface.
+     */
+    @SuppressLint("DiscouragedPrivateApi")
+    private fun forgetServices(g: BluetoothGatt) {
+        val done = runCatching { BluetoothGatt::class.java.getMethod("refresh").invoke(g) }
+        Log.i(TAG, "saved services ${g.services.map { it.uuid }} lack ours, refresh: $done")
+        Thread.sleep(500)
+        events.removeIf { it.first == "services" }
     }
 
     fun close() {
