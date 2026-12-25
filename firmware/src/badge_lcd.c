@@ -1,5 +1,6 @@
 #include "system/includes.h"
 #include "asm/imd.h"
+#include "asm/mcpwm.h"
 #include "badge.h"
 #include "init_table.h"
 
@@ -279,15 +280,49 @@ void lcd_cmd(u8 cmd, const u8 *p, int n)
     bb_end();
 }
 
+#define BL_PWM_HZ   1000
+#define BL_DUTY_MIN 100
+#define BL_DUTY_MAX 10000
+static u8 bl_level = 255;
+static u8 bl_pwm;
+
+static void backlight(u8 level)
+{
+    if (level && level < 255) {
+        u32 duty = (u32)level * level * BL_DUTY_MAX / (255 * 255);
+        struct pwm_platform_data pwm = {
+            .pwm_aligned_mode = pwm_edge_aligned,
+            .pwm_ch_num = pwm_ch0,
+            .frequency = BL_PWM_HZ,
+            .duty = duty < BL_DUTY_MIN ? BL_DUTY_MIN : duty,
+            .h_pin = PIN_BL,
+            .l_pin = (u8)-1,
+        };
+        if (bl_pwm) {
+            mcpwm_set_duty(pwm_ch0, pwm.duty);
+        } else {
+            mcpwm_init(&pwm);
+            bl_pwm = 1;
+        }
+        return;
+    }
+    if (bl_pwm) {
+        gpio_och_disable_output_signal(PIN_BL, OUTPUT_CH_SIGNAL_MC_PWM0_H);
+        mcpwm_close(pwm_ch0);
+        bl_pwm = 0;
+    }
+    gpio_direction_output(PIN_BL, level != 0);
+}
+
 void lcd_sleep(int on)
 {
     if (on) {
         lcd_cmd(0x28, NULL, 0);
         lcd_cmd(0x10, NULL, 0);
         mdelay(60);
-        gpio_direction_output(PIN_BL, 0);
+        backlight(0);
     } else {
-        gpio_direction_output(PIN_BL, 1);
+        backlight(bl_level);
         lcd_cmd(0x11, NULL, 0);
         mdelay(5);
         lcd_cmd(0x29, NULL, 0);
@@ -296,7 +331,8 @@ void lcd_sleep(int on)
 
 void lcd_brightness(u8 v)
 {
-    lcd_cmd(0x51, &v, 1);
+    bl_level = v;
+    backlight(v);
 }
 
 static const u8 font5x7[64][5] = {

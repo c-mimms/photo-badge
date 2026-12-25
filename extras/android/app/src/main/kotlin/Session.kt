@@ -67,7 +67,7 @@ class Session(private val context: Context, private val screen: Screen) {
                     worker.ui { state = State.OFF; screen.changed(); screen.choose(found) }
                     return@post
                 }
-                open(found[0])
+                openPatiently(found[0])
             } catch (e: Exception) {
                 Log.e(TAG, "connect", e)
                 link?.close()
@@ -77,23 +77,38 @@ class Session(private val context: Context, private val screen: Screen) {
         }
     }
 
+    private fun openPatiently(device: BluetoothDevice) {
+        repeat(TRIES - 1) {
+            try {
+                return open(device)
+            } catch (e: IOException) {
+                if (link == null) throw e
+                Log.w(TAG, "trying again", e)
+                link?.close()
+                link = null
+                Thread.sleep(1000)
+            }
+        }
+        open(device)
+    }
+
     private fun open(device: BluetoothDevice) {
         lateinit var fresh: BleLink
-        fresh = BleLink(context, device) { worker.ui { if (link === fresh) lost() } }
+        fresh = BleLink(context, device) { worker.ui { if (link === fresh && state == State.ON) lost() } }
         link = fresh
         fresh.connect()
         val badge = fresh.badge
         badge.onText = printed::add
         try {
-            badge.status()
+            Log.i(TAG, badge.status().health)
         } catch (e: NoReply) {
-            throw IOException("This badge does not run the open firmware.")
+            throw IOException("The badge did not answer. Hold the phone close to it and tap Connect. A badge with the original firmware does not work with this app.")
         }
         badge.command(0x45)
         badge.command(0x12, byteArrayOf(1))
         settings.edit().putString("address", device.address).apply()
-        worker.ui { state = State.ON; screen.changed() }
         refresh(badge)
+        worker.ui { state = State.ON; screen.changed() }
     }
 
     private fun lost() {
@@ -154,10 +169,15 @@ class Session(private val context: Context, private val screen: Screen) {
         worker.post(background = true) {
             val now = try {
                 here.badge.status()
+            } catch (e: Closed) {
+                worker.ui { if (link === here && state == State.ON) lost() }
+                return@post
             } catch (e: IOException) {
                 return@post
             }
+            Log.i(TAG, now.health)
             worker.ui {
+                if (state == State.ON && link === here && now.sleeps != status?.sleeps) refresh()
                 if (state == State.ON && link === here && now.mode != status?.mode) {
                     if (now.mode != Mode.ITEM && now.mode != Mode.PROGRAM) showing = null
                     refresh()
@@ -254,6 +274,10 @@ class Session(private val context: Context, private val screen: Screen) {
         Codec.decodeFrame(frame, pixels)
         val full = Bitmap.createBitmap(pixels, SIDE, SIDE, Bitmap.Config.ARGB_8888)
         return Bitmap.createScaledBitmap(full, 240, 240, true)
+    }
+
+    private companion object {
+        const val TRIES = 3
     }
 
     private fun explain(e: Exception) = (e as? IOException)?.message ?: "Something went wrong: ${e.message ?: e.javaClass.simpleName}"

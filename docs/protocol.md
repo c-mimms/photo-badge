@@ -70,6 +70,8 @@ The badge also sends messages by itself: `80` for a button event, `81` for a tou
 | 32 | 2 | Largest payload |
 | 34 | 2 | Averaged raw battery reading |
 | 36 | 1 | Battery flags |
+| 37 | 4 | Seconds since the badge started |
+| 41 | 1 | Bluetooth signal strength in dBm, signed, 0 without a connection |
 
 ## Library items
 

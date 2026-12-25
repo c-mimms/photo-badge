@@ -10,7 +10,7 @@ An optional phone app for the badge. The badge and its computer tools work witho
 
 It needs a 64-bit ARM phone with Android 13 or later, and the Nearby devices permission. It does not use the internet. The badge has no password, so anyone in range with this app can change it.
 
-> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. Its screens and its compiler work on an Android 15 emulator that reached a real badge through a computer. We have not yet tested its Bluetooth connection on a phone.
+> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. Its screens and its compiler work on an Android 15 emulator that reached a real badge through a computer. It also works over Bluetooth on a Pixel 7 Pro with Android 17.
 
 ## Build it
 

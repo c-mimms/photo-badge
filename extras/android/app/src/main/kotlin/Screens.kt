@@ -470,10 +470,10 @@ class ControlsScreen(private val activity: MainActivity) {
     @Volatile private var level = 255
     private val power = activity.label("", 14f, QUIET)
     private val sleep = Switch(activity).apply {
-        text = "Sleep when idle"
+        text = "Sleep after 1 minute"
         textSize = 16f
         minHeight = activity.dp(48)
-        setOnClickListener { val on = isChecked; session.act { it.command(0x43, byteArrayOf(if (on) 1 else 0)) } }
+        setOnClickListener { val on = isChecked; session.act { it.command(0x43, byteArrayOf(if (on) 1 else 0)) }; session.refresh() }
     }
 
     val view = activity.column(

@@ -43,7 +43,7 @@ The large chip marked JL is the processor. The smaller square chip below the two
 ## What does not work yet
 
 - Touch does not wake the badge from sleep.
-- Holding the button to power off is written but not confirmed by hand.
+- Dimming the screen is new and not yet confirmed by eye.
 - Power off at low battery is written but we have never seen it trigger.
 - The build is still a trial build. It returns to download mode 120 seconds after it starts unless you press a button, touch the screen, or send a "keep running" command.
 
@@ -56,8 +56,8 @@ The large chip marked JL is the processor. The smaller square chip below the two
 | Library | Bottom buttons | Move up or down |
 | Library | Top button | Open the item |
 | Inside an item | Both bottom buttons | Back to the library |
-| Any time | Hold the bottom (down) button for 2 seconds | Power off (not confirmed) |
-| While off | Press the bottom button | Power on (not confirmed) |
+| Any time | Hold the bottom (down) button for 2 seconds | Power off |
+| While off | Press the bottom button | Power on |
 
 ## Use the tools
 
@@ -191,7 +191,7 @@ The badge, its firmware and the tools above do not need these. Each one has its 
 
 | Extra | What it adds |
 |---|---|
-| [Android app](extras/android) | Manage the badge from a phone over Bluetooth, draw on it live, and write Arduino sketches. Not yet tested on a real phone. |
+| [Android app](extras/android) | Manage the badge from a phone over Bluetooth, draw on it live, and write Arduino sketches. |
 | [Arduino support](extras/arduino) | Write sketches in the Arduino IDE and upload them over USB. |
 
 ## Credits

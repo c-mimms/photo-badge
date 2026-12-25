@@ -99,6 +99,7 @@ static const u8 usb_ep[SRC_N] = {[SRC_CDC] = CDC_DATA_EP_OUT, [SRC_BULK] = MSD_B
 u8 badge_bulk_in[2 * 64 + 8] __attribute__((aligned(4)));
 u8 badge_bulk_out[64 + 8] __attribute__((aligned(4)));
 static struct ble_server_operation_t *ble_ops;
+s8 badge_ble_rssi(void);
 static u8 last_src = SRC_CDC;
 
 /* Fixed, so stored programs still run after a firmware update. The linker script keeps it free. */
@@ -208,6 +209,7 @@ RAM_CODE int __wrap_putchar(int c)
 static const struct badge_api api;
 
 static u8 brightness_changed;
+static u8 host_brightness = 0xFF;
 static u8 text_in[256];
 static u8 text_head, text_tail;
 
@@ -233,7 +235,7 @@ static u32 run_program_code(u32 entry, u32 arg)
     }
     if (brightness_changed) {
         brightness_changed = 0;
-        lcd_brightness(0xFF);
+        lcd_brightness(host_brightness);
     }
     return r;
 }
@@ -790,10 +792,8 @@ static u32 read_buttons(void)
     return m;
 }
 
-/* A contact that bounces after power off wakes the badge again, so wait until the buttons stay released for 0.3 s.
- * The up button can stick, so stop waiting for that one after 3 s. */
+/* A contact that bounces after power off wakes the badge again, so wait until the button stays released for 0.3 s. */
 #define BUTTON_STEADY_TICKS 30
-#define BUTTON_STUCK_TICKS  300
 
 static void power_off(void)
 {
@@ -801,8 +801,8 @@ static void power_off(void)
     lcd_sleep(1);
     gpio_direction_output(IO_PORTE_05, 1);
     gpio_direction_output(IO_PORTE_06, 1);
-    for (int released = 0, ticks = 0; released < BUTTON_STEADY_TICKS; released++, ticks++) {
-        if (read_buttons() & (ticks < BUTTON_STUCK_TICKS ? ~0u : ~(u32)BTN_UP)) {
+    for (int released = 0; released < BUTTON_STEADY_TICKS; released++) {
+        if (!gpio_read(PIN_B)) {
             released = -1;
         }
         os_time_dly(1);
@@ -1366,15 +1366,19 @@ static int allowed_in_program(u8 cmd)
 
 static void handle_frame(u8 src, u8 cmd, u8 *p, u16 n)
 {
-    u8 out[40];
+    u8 out[48];
     last_src = src;
-    last_input_ms = now_ms();
+    if (cmd != 0x02) {
+        last_input_ms = now_ms();
+    }
     if (mode == MODE_PROG && !allowed_in_program(cmd)) {
         reply_status(src, cmd, STATUS_BUSY);
         return;
     }
-    if (cmd >= 0x10 && cmd <= 0x16) {
+    if ((cmd >= 0x10 && cmd <= 0x16) || cmd == 0x34 || cmd == 0x44) {
         wake();
+    }
+    if (cmd >= 0x10 && cmd <= 0x16 && cmd != 0x12 && cmd != 0x14) {
         mode = MODE_HOST;
     }
     switch (cmd) {
@@ -1398,7 +1402,9 @@ static void handle_frame(u8 src, u8 cmd, u8 *p, u16 n)
         put_u16(out + 32, MAX_PAYLOAD);
         put_u16(out + 34, battery_level());
         out[36] = battery_flags();
-        reply(src, cmd, out, 37);
+        put_u32(out + 37, now_ms() / 1000);
+        out[41] = badge_ble_rssi();
+        reply(src, cmd, out, 42);
         break;
     case 0x10:
         if (n >= 10) {
@@ -1449,7 +1455,8 @@ static void handle_frame(u8 src, u8 cmd, u8 *p, u16 n)
         break;
     case 0x14:
         if (n) {
-            lcd_brightness(p[0]);
+            host_brightness = p[0];
+            lcd_brightness(host_brightness);
         }
         reply_status(src, cmd, 0);
         break;

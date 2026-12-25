@@ -120,4 +120,7 @@ class Status(p: ByteArray) {
     val sleeps = p[27].toInt() == 1
     val items = p[25].toInt() and 255
     val hasUsbPower = p[36].toInt() and 3 != 0
+
+    /** Tells a restarted badge from a weak signal in the log. */
+    val health = if (p.size < 42) "" else "up ${u16(p, 37) + (u16(p, 39) shl 16)} s, signal ${p[41]} dBm, battery ${u16(p, 34)}, usb $hasUsbPower"
 }

@@ -35,8 +35,7 @@ edit("apps/soundbox/app_main.c", [
 
 edit("apps/soundbox/board/br28/board_jl701n_demo/board_jl701n_demo.c", [
     ("void board_init()\n{\n", "void badge_early(void);\nvoid board_init()\n{\n    badge_early();\n"),
-    ("const struct wakeup_param wk_param = {\n",
-     "struct port_wakeup badge_down_button = {\n    .pullup_down_enable = ENABLE,\n    .edge = FALLING_EDGE,\n    .iomap = IO_PORTB_03,\n};\n\nconst struct wakeup_param wk_param = {\n    .port[4] = &badge_down_button,\n"),
+    ("    .iomap              = IO_PORTB_01,", "    .iomap              = IO_PORTB_03,"),
 ])
 
 edit("apps/common/device/usb/device/task_pc.c", [
@@ -81,7 +80,8 @@ edit("apps/common/third_party_profile/jieli/trans_data_demo/le_trans_data.c", [
      '    if (handle != ATT_CHARACTERISTIC_ae01_01_VALUE_HANDLE) {\n        log_info("write_callback, handle= 0x%04x,size = %d\\n", handle, buffer_size);\n    }\n\n    switch (handle) {\n\n    case ATT_CHARACTERISTIC_2a00_01'),
     ("void ble_profile_init(void)\n{\n", "void ble_profile_init(void)\n{\n    ble_vendor_set_default_att_mtu(ATT_LOCAL_MTU_SIZE);\n"),
     ("    /* set_connection_data_phy(CONN_SET_CODED_PHY, CONN_SET_CODED_PHY); */\n}",
-     "    set_connection_data_length(251, 2120);\n    set_connection_data_phy(CONN_SET_2M_PHY, CONN_SET_2M_PHY);\n}"),
+     "    set_connection_data_length(251, 2120);\n}"),
+    ("static void set_connection_data_length(", "s8 badge_ble_rssi(void)\n{\n    return con_handle ? ble_vendor_get_peer_rssi(con_handle) : 0;\n}\n\nstatic void set_connection_data_length("),
     ("    u16 phy_options = CONN_SET_PHY_OPTIONS_S8;", "    u16 phy_options = CONN_SET_PHY_OPTIONS_NONE;"),
     ("""    case ATT_CHARACTERISTIC_ae01_01_VALUE_HANDLE:
         printf("\\n-ae01_rx(%d):", buffer_size);
