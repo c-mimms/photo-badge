@@ -36,6 +36,8 @@ class Session(private val context: Context, private val screen: Screen) {
         private set
     var items = emptyList<Item>()
         private set
+    var listed = false
+        private set
     var status: Status? = null
         private set
     var showing: Item? = null
@@ -107,6 +109,7 @@ class Session(private val context: Context, private val screen: Screen) {
         settings.edit().remove("address").apply()
         disconnect()
         items = emptyList()
+        listed = false
         showing = null
         connect()
     }
@@ -166,6 +169,7 @@ class Session(private val context: Context, private val screen: Screen) {
             status = now
             if (list != null) {
                 items = list
+                listed = true
                 showing = showing?.takeIf { it in list }
                 loadThumbnails(badge)
             }

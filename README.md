@@ -95,7 +95,7 @@ The app in [android](android) does the same jobs from a phone, over Bluetooth:
 
 It needs Android 13 or later and the Nearby devices permission. It does not use the internet. The badge has no password, so anyone in range with this app can change it.
 
-> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. We have not yet run the app on a phone.
+> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. Its screens work on an Android 15 emulator that reached a real badge through a computer. We have not yet tested its Bluetooth connection on a phone.
 
 You need the Android software kit and Java 17. Build it with:
 

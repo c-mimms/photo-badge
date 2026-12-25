@@ -102,7 +102,7 @@ class LibraryScreen(private val activity: MainActivity) {
             return cell
         }
     }
-    private val empty = activity.label("Nothing here yet. Tap Add to put a photo, a video or a program on the badge.", 16f, QUIET).apply {
+    private val empty = activity.label("", 16f, QUIET).apply {
         gravity = Gravity.CENTER
     }
     private val grid = GridView(activity).apply {
@@ -128,8 +128,15 @@ class LibraryScreen(private val activity: MainActivity) {
         val taken = session.items.sumOf { it.space }
         used.layoutParams = LinearLayout.LayoutParams(0, activity.dp(8), taken.toFloat())
         free.layoutParams = LinearLayout.LayoutParams(0, activity.dp(8), (total - taken).toFloat())
-        room.text = "${session.items.size} items. ${megabytes(total - taken)} of ${megabytes(total)} free."
-        empty.visibility = if (session.items.isEmpty() && session.state == Session.State.ON) View.VISIBLE else View.GONE
+        room.text = if (session.listed) "${session.items.size} items. ${megabytes(total - taken)} of ${megabytes(total)} free." else ""
+        bar.visibility = if (session.listed) View.VISIBLE else View.INVISIBLE
+        empty.text = when {
+            session.state != Session.State.ON || session.items.isNotEmpty() -> ""
+            session.listed -> "Nothing here yet. Tap Add to put a photo, a video or a program on the badge."
+            session.status?.mode == Mode.PROGRAM -> "The badge cannot show its library while a program runs. Tap Stop to see it."
+            else -> ""
+        }
+        empty.visibility = if (empty.text.isNotEmpty()) View.VISIBLE else View.GONE
         grid.visibility = if (empty.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         val item = session.showing
         chosen.visibility = if (item != null || session.status?.mode == Mode.PROGRAM) View.VISIBLE else View.GONE

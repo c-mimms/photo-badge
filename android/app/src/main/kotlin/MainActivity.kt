@@ -142,8 +142,8 @@ class MainActivity : Activity(), Session.Screen {
     }
 
     override fun onRequestPermissionsResult(request: Int, permissions: Array<String>, results: IntArray) {
-        if (request != ASK_BLUETOOTH) return
-        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) start()
+        if (request != ASK_BLUETOOTH || results.isEmpty()) return
+        if (results.all { it == PackageManager.PERMISSION_GRANTED }) start()
         else error("The app needs the Nearby devices permission to reach the badge. You can allow it in the phone's settings for this app.")
     }
 
