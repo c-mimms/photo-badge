@@ -319,6 +319,8 @@ static int top_button_held(void)
 void badge_boot_guard(void)
 {
     wdt_init(WDT_16S);
+    /* Power off turns this reset off and the setting survives it. Without the reset no button leads out of download mode. */
+    P33_CON_SET(P3_PINR_CON, 0, 1, 1);
     usb_power_reset_arm();
     if (BOOT->magic != BOOT_MAGIC || (BOOT->count ^ BOOT->count_inv) != 0xFF) {
         BOOT->magic = BOOT_MAGIC;
