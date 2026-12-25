@@ -90,14 +90,21 @@ The app in [android](android) does the same jobs from a phone, over Bluetooth:
 
 - **Library:** see what is on the badge, open it, stop it or delete it.
 - **Add:** crop a photo, cut a clip from a video, write words, or add one of the sample programs. You can also share a photo or video to the app from another app.
+- **Code:** write an Arduino sketch on the phone and tap Run. The app compiles it, sends it to the badge and starts it. If the sketch has a mistake, the app shows the line. The app comes with three examples and works without a computer.
 - **Draw:** draw with a finger and see it on the badge as you go.
 - **Controls:** brightness, sleep, restart and power off.
 
-It needs Android 13 or later and the Nearby devices permission. It does not use the internet. The badge has no password, so anyone in range with this app can change it.
+It needs a 64-bit ARM phone with Android 13 or later, and the Nearby devices permission. It does not use the internet. The badge has no password, so anyone in range with this app can change it.
 
-> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. Its screens work on an Android 15 emulator that reached a real badge through a computer. We have not yet tested its Bluetooth connection on a phone.
+> **Status:** the app builds, and its packing and storage code passed on a real badge over USB. Its screens and its compiler work on an Android 15 emulator that reached a real badge through a computer. We have not yet tested its Bluetooth connection on a phone.
 
-You need the Android software kit and Java 17. Build it with:
+You need the Android software kit and Java 17. First get the compiler that the app runs on the phone. This downloads 58 MB from https://github.com/jvitkauskas/pi32v2-llvm and checks it:
+
+```bash
+sh android/get-compiler.sh
+```
+
+Then build the app:
 
 ```bash
 cd android && ./gradlew :app:assembleDebug

@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private val SWATCHES = listOf(0xFFFFFFFF, 0xFFE5484D, 0xFFFF8B3E, 0xFFFFD23F, 0xFF46A758, 0xFF3E9BFF, 0xFF8E5CF7, 0xFFF06BB2).map { it.toInt() }
 
-private fun MainActivity.nameField(hint: String) = EditText(this).apply {
+fun MainActivity.nameField(hint: String) = EditText(this).apply {
     this.hint = hint
     setSingleLine()
     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS

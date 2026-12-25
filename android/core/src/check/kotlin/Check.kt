@@ -20,6 +20,8 @@ fun main(args: Array<String>) {
             File(args[3]).outputStream().use { out -> all.forEach { out.write(Packer.stored(packer.add(it))) } }
             println("${all.size} frames, ${(System.nanoTime() - start) / 1_000_000 / all.size} ms each")
         }
+        "sketch" -> print(Sketch.toCpp(File(args[1]).name, File(args[1]).readText()))
+        "problems" -> Sketch.problems(args[1], File(args[2]).readText()).forEach(::println)
         "badge" -> {
             val input = FileInputStream(args[1])
             val output = FileOutputStream(args[1])

@@ -37,3 +37,11 @@ The other files in the folder are ours, under the MIT licence.
 `arduino/hardware/photobadge/br28/libc` holds the headers and a compiled copy of https://github.com/picolibc/picolibc
 version 1.8.12, built for this chip with pi32v2-llvm and with debug details removed. The notices are in
 `COPYING.picolibc` in that folder. Parts of that file cover test and build files that the library does not contain.
+
+## pi32v2-llvm
+
+This repository does not contain this compiler. `android/get-compiler.sh` downloads it, and the Android build puts
+`clang` and `lld` into the app. They come from https://github.com/jvitkauskas/pi32v2-llvm version 23.1.8-5, under the
+Apache License 2.0 with LLVM exceptions. The app holds the licence text. The build changes both programs: eight Linux
+system calls that Android does not allow in apps now answer "not supported". See `avoidForbiddenCalls` in
+`android/app/build.gradle.kts`.

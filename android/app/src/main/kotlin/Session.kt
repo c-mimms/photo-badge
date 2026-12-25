@@ -199,7 +199,7 @@ class Session(private val context: Context, private val screen: Screen) {
         refresh(badge)
     }
 
-    fun add(kind: Kind, name: String, data: ByteArray, fps: Int, frames: Int, progress: (Float) -> Boolean, done: (Item) -> Unit) = act { badge ->
+    fun add(kind: Kind, name: String, data: ByteArray, fps: Int, frames: Int, replace: String?, progress: (Float) -> Boolean, done: (Item) -> Unit) = act { badge ->
         try {
             badge.stopProgram()
             val library = Library(badge)
@@ -207,7 +207,7 @@ class Session(private val context: Context, private val screen: Screen) {
             if (Library.space(data.size) > room) {
                 throw IOException("This needs ${megabytes(Library.space(data.size))}. The largest free piece on the badge is ${megabytes(room)}.")
             }
-            val item = library.add(kind, name, data, fps, frames, progress)
+            val item = library.add(kind, name, data, fps, frames, replace, progress)
             library.open(item)
             worker.ui { showing = item; done(item) }
             Thread.sleep(300)

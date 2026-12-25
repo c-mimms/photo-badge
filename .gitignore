@@ -8,3 +8,4 @@ recovery/ram/*.bin
 br28loader.bin
 flash*.bin
 arduino/hardware/photobadge/br28/tools/pi32v2-llvm
+android/compiler

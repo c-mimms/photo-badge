@@ -7,6 +7,10 @@ enum class Kind(val code: Int) { PROGRAM(1), RAW_PHOTO(2), RAW_VIDEO(3), PACKED(
 
 data class Item(val address: Int, val kind: Kind, val size: Int, val sequence: Int, val name: String, val fps: Int, val frames: Int) {
     val space get() = Library.space(size)
+
+    /** Tells this item from every other one, also from a later one of the same name. */
+    val key get() = "$address $sequence $name"
+
     val isVideo get() = kind == Kind.RAW_VIDEO || kind == Kind.PACKED && frames > 1
 }
 
@@ -65,11 +69,18 @@ class Library(private val badge: Badge) {
         badge.command(0x33)
     }
 
-    /** Keeps the names unique. Progress runs from 0 to 1 and returns false to cancel. */
-    fun add(kind: Kind, name: String, data: ByteArray, fps: Int = 0, frames: Int = 0, progress: (Float) -> Boolean = { true }): Item {
+    /**
+     * Keeps the names unique. The new item takes the place of the one whose key is in replace.
+     * Progress runs from 0 to 1 and returns false to cancel.
+     */
+    fun add(
+        kind: Kind, name: String, data: ByteArray, fps: Int = 0, frames: Int = 0, replace: String? = null,
+        progress: (Float) -> Boolean = { true },
+    ): Item {
         val items = items()
+        val old = items.find { it.key == replace }
         if (items.size >= MAX_ITEMS) throw IOException("The badge holds $MAX_ITEMS items at most. Delete one first.")
-        val finalName = unique(clean(name), items.map { it.name })
+        val finalName = unique(clean(name), items.filter { it != old }.map { it.name })
         val sequence = (items.maxOfOrNull { it.sequence } ?: 0) + 1
         val address = findSpace(items, space(data.size))
         val header = "BDG1".toByteArray() + le32(kind.code) + le32(data.size) + le32(sequence) +
@@ -89,6 +100,7 @@ class Library(private val badge: Badge) {
             store(address + HEADER + i, data.copyOfRange(i, minOf(i + SECTOR, data.size)))
         }
         store(address, header + first)
+        if (old != null) badge.run(0x31, le32(old.address))
         badge.command(0x33)
         return Item(address, kind, data.size, sequence, finalName, fps, frames)
     }

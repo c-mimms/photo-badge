@@ -30,7 +30,6 @@ import photobadge.Item
 import photobadge.Kind
 import photobadge.Mode
 import photobadge.Packer
-import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity(), Session.Screen {
     lateinit var session: Session
@@ -41,6 +40,7 @@ class MainActivity : Activity(), Session.Screen {
     private lateinit var message: TextView
     private lateinit var tabs: List<Pair<TextView, View>>
     private lateinit var library: LibraryScreen
+    private lateinit var code: CodeScreen
     private lateinit var draw: DrawScreen
     private lateinit var controls: ControlsScreen
     private var editor: View? = null
@@ -60,6 +60,7 @@ class MainActivity : Activity(), Session.Screen {
         super.onCreate(saved)
         session = Session(applicationContext, this)
         library = LibraryScreen(this)
+        code = CodeScreen(this)
         draw = DrawScreen(this)
         controls = ControlsScreen(this)
         heading = label("", 22f).apply { typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
@@ -72,7 +73,7 @@ class MainActivity : Activity(), Session.Screen {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setOnClickListener { visibility = View.GONE }
         }
-        tabs = listOf("Library" to library.view, "Add" to scroll(AddScreen(this).view), "Draw" to scroll(draw.view), "Controls" to scroll(controls.view))
+        tabs = listOf("Library" to library.view, "Add" to scroll(AddScreen(this).view), "Code" to code.view, "Draw" to scroll(draw.view), "Controls" to scroll(controls.view))
             .mapIndexed { i, (name, view) -> tabLabel(name, i) to view }
         val top = LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -94,7 +95,7 @@ class MainActivity : Activity(), Session.Screen {
         }
         setContentView(root)
         window.insetsController?.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
-        select(0)
+        select(LIBRARY)
         changed()
         if (saved == null) takeShared(intent)
     }
@@ -166,8 +167,9 @@ class MainActivity : Activity(), Session.Screen {
             label.setTextColor(if (n == i) accent else QUIET)
             label.isSelected = n == i
         }
-        if (i == 2) draw.start()
-        if (i == 3 && session.state == Session.State.ON) session.refresh()
+        if (i == CODE) code.show()
+        if (i == DRAW) draw.start()
+        if (i == CONTROLS && session.state == Session.State.ON) session.refresh()
     }
 
     private fun show(view: View) {
@@ -176,13 +178,15 @@ class MainActivity : Activity(), Session.Screen {
         message.visibility = View.GONE
     }
 
-    fun edit(view: View) {
-        editor = scroll(view).also { show(it) }
+    fun edit(view: View, scrolls: Boolean = true) {
+        editor = (if (scrolls) scroll(view) else view).also { show(it) }
     }
+
+    fun closeEditor() = select(tab)
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
-        if (editor != null) select(tab) else if (tab != 0) select(0) else super.onBackPressed()
+        if (editor != null) select(tab) else if (tab != LIBRARY) select(LIBRARY) else super.onBackPressed()
     }
 
     fun pick(video: Boolean) {
@@ -234,47 +238,56 @@ class MainActivity : Activity(), Session.Screen {
     }
 
     /** Prepares and stores one item. make runs on a thread of its own and may report progress and stop early. */
-    fun send(name: String, kind: Kind, fps: Int, frames: Int, make: (report: (String, Float) -> Boolean) -> ByteArray) {
-        if (session.state != Session.State.ON) {
-            error("The badge is not connected.")
-            start()
-            return
+    fun send(
+        name: String, kind: Kind, fps: Int, frames: Int, replace: String? = null, done: (Item) -> Unit = { select(LIBRARY) },
+        make: (report: (String, Float) -> Boolean) -> ByteArray,
+    ) {
+        if (!isConnected()) return
+        prepare(make) { data ->
+            if (!isConnected()) return@prepare
+            val shown = showProgress()
+            session.add(kind, name, data, fps, frames, replace, { part ->
+                if (part < 0) finish(shown)
+                shown.report("Sending ${megabytes(data.size)}", part)
+            }, done)
         }
-        val cancelled = AtomicBoolean()
-        val shown = ProgressDialog(this) { cancelled.set(true) }
-        progress = shown
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val report = { text: String, part: Float ->
-            main.post { shown.update(text, part) }
-            !cancelled.get()
-        }
+    }
+
+    private fun isConnected(): Boolean {
+        if (session.state == Session.State.ON) return true
+        error("The badge is not connected.")
+        start()
+        return false
+    }
+
+    /** Runs make on a thread of its own behind a progress window, then done on the main thread. */
+    fun <T> prepare(make: (report: (String, Float) -> Boolean) -> T, done: (T) -> Unit) {
+        val shown = showProgress()
         kotlin.concurrent.thread {
-            val data = try {
-                make(report)
-            } catch (e: Exception) {
-                main.post {
-                    finish(shown)
-                    error(if (cancelled.get()) "Cancelled." else e.message ?: "This could not be prepared.")
-                }
-                return@thread
-            }
+            val result = runCatching { make(shown::report) }
             main.post {
-                if (session.state != Session.State.ON) {
-                    finish(shown)
-                    error("The badge disconnected.")
-                    return@post
+                if (!isDestroyed) {
+                    if (shown.cancelled) error("Cancelled.")
+                    else result.onSuccess(done).onFailure {
+                        android.util.Log.e(TAG, "prepare", it)
+                        error(it.message ?: "This could not be prepared.")
+                    }
                 }
-                session.add(kind, name, data, fps, frames, { part ->
-                    if (part < 0) finish(shown) else report("Sending ${megabytes(data.size)}", part)
-                    !cancelled.get()
-                }) { select(0) }
+                finish(shown)
             }
         }
     }
 
+    /** Work that starts while the window is open shares it. The window closes when all of that work is finished. */
+    private fun showProgress(): ProgressDialog {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        return (progress ?: ProgressDialog(this).also { progress = it }).also { it.uses++ }
+    }
+
     private fun finish(shown: ProgressDialog) {
+        if (--shown.uses > 0) return
         shown.close()
-        if (progress === shown) progress = null
+        progress = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!session.visible) main.postDelayed(leave, 120_000)
     }
@@ -307,6 +320,10 @@ class MainActivity : Activity(), Session.Screen {
     override fun thumbnail(item: Item) = library.changed()
 
     companion object {
+        private const val LIBRARY = 0
+        private const val CODE = 2
+        private const val DRAW = 3
+        private const val CONTROLS = 4
         private const val ASK_BLUETOOTH = 1
         private const val TURN_ON = 2
         private const val PICK_PHOTO = 3
@@ -315,17 +332,26 @@ class MainActivity : Activity(), Session.Screen {
     }
 }
 
-class ProgressDialog(activity: Activity, cancel: () -> Unit) {
+class ProgressDialog(activity: Activity) {
+    var uses = 0
+
+    @Volatile var cancelled = false
+        private set
+
     private val text = activity.label("Preparing", 16f)
     private val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
     private val dialog = AlertDialog.Builder(activity)
         .setView(activity.column(text, bar, gap = 16).apply { val p = activity.dp(24); setPadding(p, p, p, 0) })
-        .setNegativeButton("Cancel") { _, _ -> cancel() }
+        .setNegativeButton("Cancel") { _, _ -> cancelled = true }
         .setCancelable(false).show()
 
-    fun update(what: String, part: Float) {
-        text.text = what
-        bar.progress = (part * 1000).toInt()
+    /** Works from any thread. Returns false once the person taps Cancel. */
+    fun report(what: String, part: Float): Boolean {
+        text.post {
+            text.text = what
+            bar.progress = (part * 1000).toInt()
+        }
+        return !cancelled
     }
 
     fun close() = runCatching { dialog.dismiss() }.let { }
