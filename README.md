@@ -43,9 +43,7 @@ The large chip marked JL is the processor. The smaller square chip below the two
 ## What does not work yet
 
 - Touch does not wake the badge from sleep.
-- Dimming the screen is new and not yet confirmed by eye.
 - Power off at low battery is written but we have never seen it trigger.
-- The build is still a trial build. It returns to download mode 120 seconds after it starts unless you press a button, touch the screen, or send a "keep running" command.
 
 ## Buttons
 

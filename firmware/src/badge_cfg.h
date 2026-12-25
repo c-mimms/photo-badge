@@ -42,7 +42,7 @@
 #undef TRANS_DATA_EN
 #define TRANS_DATA_EN 1
 
-#define BADGE_TRIAL 1
+#define BADGE_TRIAL 0
 
 #undef TCFG_SYS_LVD_EN
 #define TCFG_SYS_LVD_EN 0

@@ -80,8 +80,35 @@ edit("apps/common/third_party_profile/jieli/trans_data_demo/le_trans_data.c", [
      '    if (handle != ATT_CHARACTERISTIC_ae01_01_VALUE_HANDLE) {\n        log_info("write_callback, handle= 0x%04x,size = %d\\n", handle, buffer_size);\n    }\n\n    switch (handle) {\n\n    case ATT_CHARACTERISTIC_2a00_01'),
     ("void ble_profile_init(void)\n{\n", "void ble_profile_init(void)\n{\n    ble_vendor_set_default_att_mtu(ATT_LOCAL_MTU_SIZE);\n"),
     ("    /* set_connection_data_phy(CONN_SET_CODED_PHY, CONN_SET_CODED_PHY); */\n}",
-     "    set_connection_data_length(251, 2120);\n}"),
+     "    set_connection_data_length(251, 2120);\n    set_connection_data_phy(CONN_SET_2M_PHY, CONN_SET_2M_PHY);\n}"),
     ("static void set_connection_data_length(", "s8 badge_ble_rssi(void)\n{\n    return con_handle ? ble_vendor_get_peer_rssi(con_handle) : 0;\n}\n\nstatic void set_connection_data_length("),
+    # The phone changes the timing itself right after it connects. Two changes at once silence the link, so ask later.
+    ("""static void check_connetion_updata_deal(void)
+{
+    if (connection_update_enable) {
+        if (connection_update_cnt < CONN_PARAM_TABLE_CNT) {
+            send_request_connect_parameter(connection_update_cnt);
+        }
+    }
+}
+""", """static u16 badge_timing_timer;
+
+static void badge_ask_timing(void *priv)
+{
+    badge_timing_timer = 0;
+    if (con_handle && connection_update_cnt < CONN_PARAM_TABLE_CNT) {
+        send_request_connect_parameter(connection_update_cnt);
+    }
+}
+
+static void check_connetion_updata_deal(void)
+{
+    if (badge_timing_timer) {
+        sys_timeout_del(badge_timing_timer);
+    }
+    badge_timing_timer = sys_timeout_add(NULL, badge_ask_timing, 3000);
+}
+"""),
     ("    u16 phy_options = CONN_SET_PHY_OPTIONS_S8;", "    u16 phy_options = CONN_SET_PHY_OPTIONS_NONE;"),
     ("""    case ATT_CHARACTERISTIC_ae01_01_VALUE_HANDLE:
         printf("\\n-ae01_rx(%d):", buffer_size);

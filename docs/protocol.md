@@ -45,7 +45,7 @@ Numbers have their low byte first, except colours. Colours are 16 bits (5 red, 6
 | `42` | None | Powers off |
 | `43` | 0 or 1, or nothing | Sets or reads automatic sleep |
 | `44` | 1 or 0, or nothing | Shows the library or the QR screen, or reads the current mode |
-| `45` | None, or minutes | Trial builds: keeps running, for good or for that long |
+| `45` | None, or minutes | Trial builds only (`BADGE_TRIAL 1`): keeps running, for good or for that long. Other builds answer `FF` |
 | `46` | None | Stops the running program |
 | `47` | Text | Gives the running program this text as `Serial` input |
 

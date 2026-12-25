@@ -134,4 +134,4 @@ The rig was not needed for any of this. At about 09:10 I saw the QR code on the 
 
 ## Where it stands
 
-The new firmware runs. It is still a trial build that returns to download mode after two minutes unless someone uses it. Power off by button, touch wake and low-battery power off are not finished or not confirmed. The [README](README.md) has the current list, and credits the projects that made this possible.
+The new firmware runs. At that point it was a trial build that returned to download mode after two minutes unless someone used it. Power off by button, touch wake and low-battery power off are not finished or not confirmed. The [README](README.md) has the current list, and credits the projects that made this possible.

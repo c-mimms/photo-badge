@@ -807,6 +807,8 @@ static void power_off(void)
         }
         os_time_dly(1);
     }
+    /* Power off removes the pull-up of the middle button, so its 8 s reset would fire by itself and start the badge again. */
+    P33_CON_SET(P3_PINR_CON, 0, 1, 0);
     soff_gpio_protect(PIN_B);
     power_set_soft_poweroff();
 }
@@ -1579,8 +1581,11 @@ static void handle_frame(u8 src, u8 cmd, u8 *p, u16 n)
         power_off();
         break;
     case 0x43:
-        if (n) {
+        if (n && (p[0] & 1) != sleep_enabled) {
             sleep_enabled = p[0] & 1;
+            if (mode == MODE_QR && !asleep) {
+                draw_qr();
+            }
         }
         reply_status(src, cmd, sleep_enabled);
         break;
