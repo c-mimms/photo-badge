@@ -139,7 +139,7 @@ void loop() {
 
 The limits:
 
-- A sketch can use 48 KB for its code and fixed variables. An empty sketch takes about 5 KB. `malloc()` can use roughly 100 KB more.
+- A sketch can use 48 KB for its code and fixed variables. An empty sketch takes about 5 KB. `malloc()` can use about 75 KB more. We measured that with a sketch that asked until the badge refused. The core keeps 24 KB back for the badge itself.
 - One picture can hold 256 colours. After that, the nearest one is used. `Screen.fillScreen()` starts a new set.
 - Redrawing the whole screen takes 25 ms, so about 40 frames per second at most. We measured 20 redraws of one large circle. Small changes are faster: a 60 by 60 square takes 1 ms.
 - There are no spare pins, so `analogRead()` and `analogWrite()` stop with an error that says so. `tone()` does too, because the badge has no working speaker.

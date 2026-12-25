@@ -10,12 +10,36 @@ struct Block {
 
 static Block *blocks;
 
+/* The badge restarts if its own tasks run out of memory, so a sketch must leave them this much. */
+static const size_t RESERVE = 24 * 1024;
+
+/* The check is slow, so it runs once for every 2 KB handed out. */
+static const size_t CHECK_EVERY = 2 * 1024;
+
+static void *take(size_t size)
+{
+    static size_t unchecked = CHECK_EVERY;
+    void *p = badge->malloc(size);
+    unchecked += size;
+    if (!p || unchecked < CHECK_EVERY) {
+        return p;
+    }
+    void *reserve = badge->malloc(RESERVE);
+    if (!reserve) {
+        badge->free(p);
+        return nullptr;
+    }
+    badge->free(reserve);
+    unchecked = 0;
+    return p;
+}
+
 extern "C" void *malloc(size_t size)
 {
     if (size > 0x100000) {
         return nullptr;
     }
-    Block *b = (Block *)badge->malloc(sizeof(Block) + size);
+    Block *b = (Block *)take(sizeof(Block) + size);
     if (!b) {
         return nullptr;
     }
