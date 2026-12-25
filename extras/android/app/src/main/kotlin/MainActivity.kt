@@ -45,6 +45,10 @@ class MainActivity : Activity(), Session.Screen {
     private lateinit var controls: ControlsScreen
     private var editor: View? = null
     private var watch: () -> Unit = {}
+    private lateinit var header: View
+    private lateinit var footer: View
+    var keyboardShown = false
+        private set
     private var tab = 0
     private val main = Handler(Looper.getMainLooper())
     private val leave = Runnable { session.disconnect() }
@@ -76,21 +80,25 @@ class MainActivity : Activity(), Session.Screen {
         }
         tabs = listOf("Library" to library.view, "Add" to scroll(AddScreen(this).view), "Code" to code.view, "Draw" to scroll(draw.view), "Controls" to scroll(controls.view))
             .mapIndexed { i, (name, view) -> tabLabel(name, i) to view }
-        val top = LinearLayout(this).apply {
+        header = LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
             minimumHeight = dp(56)
             addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(connect)
         }
+        footer = row(*tabs.map { it.first }.toTypedArray(), gap = 0)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(top)
+            addView(header)
             addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(message, LinearLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-            addView(row(*tabs.map { it.first }.toTypedArray(), gap = 0))
+            addView(footer)
             setOnApplyWindowInsetsListener { v, insets ->
                 val edge = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                 v.setPadding(edge.left + dp(16), edge.top + dp(4), edge.right + dp(16), edge.bottom)
+                keyboardShown = insets.isVisible(WindowInsets.Type.ime())
+                makeRoom()
+                watch()
                 WindowInsets.CONSUMED
             }
         }
@@ -174,13 +182,25 @@ class MainActivity : Activity(), Session.Screen {
         if (i == CONTROLS && session.state == Session.State.ON) session.refresh()
     }
 
+    /** A small phone has little space above its keyboard, so an editor gets all of it. */
+    private fun makeRoom() {
+        val visible = if (keyboardShown && editor != null) View.GONE else View.VISIBLE
+        header.visibility = visible
+        footer.visibility = visible
+    }
+
+    fun hideKeyboard() {
+        window.insetsController?.hide(WindowInsets.Type.ime())
+    }
+
     private fun show(view: View) {
         content.removeAllViews()
         content.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         message.visibility = View.GONE
+        makeRoom()
     }
 
-    /** watch runs when the state of the badge changes and when a program writes text. */
+    /** watch runs when the state of the badge changes, when a program writes text, and when the keyboard comes or goes. */
     fun edit(view: View, scrolls: Boolean = true, watch: () -> Unit = {}) {
         this.watch = watch
         editor = (if (scrolls) scroll(view) else view).also { show(it) }

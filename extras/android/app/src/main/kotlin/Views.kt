@@ -49,6 +49,15 @@ fun Context.button(text: String, main: Boolean = false, onClick: () -> Unit) = l
     setOnClickListener { onClick() }
 }
 
+/** A panel that you can tap as a whole. */
+fun Context.card(onClick: (() -> Unit)?) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(14), dp(10), dp(14), dp(10))
+    val shape = pill(PANEL, dp(14).toFloat())
+    background = if (onClick == null) shape else android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF), shape, null)
+    if (onClick != null) setOnClickListener { onClick() }
+}
+
 fun Context.column(vararg views: View, gap: Int = 12) = stack(LinearLayout.VERTICAL, gap, views)
 
 /** Shares the width evenly. */

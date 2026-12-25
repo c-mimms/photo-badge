@@ -7,6 +7,8 @@ import kotlin.concurrent.thread
 
 /**
  * pack,FRAMES.rgb,TOLERANCE,OUT   packs raw 360 by 360 frames, to compare with tools/rwvideo.py
+ * reference   prints a sketch with every example of the help, to prove that they compile
+ * colours,SKETCH.ino   lists what the editor colours
  * badge,/dev/cu.usbmodemNNN,FRAMES.rgb   stores, reads back and deletes a test photo on a real badge
  */
 fun main(args: Array<String>) {
@@ -21,6 +23,10 @@ fun main(args: Array<String>) {
             println("${all.size} frames, ${(System.nanoTime() - start) / 1_000_000 / all.size} ms each")
         }
         "sketch" -> print(Sketch.toCpp(File(args[1]).name, File(args[1]).readText()))
+        "reference" -> Reference.topics.flatMap { it.entries }.mapNotNull { it.example }.forEachIndexed { i, example ->
+            println(if (example.startsWith("void setup")) example else "void example$i() {\n${example.removeSuffix(";")};\n}")
+        }
+        "colours" -> File(args[1]).readText().let { text -> Colouring.pieces(text).forEach { println("${it.part} ${text.substring(it.start, it.end)}") } }
         "problems" -> Sketch.problems(args[1], File(args[2]).readText()).forEach(::println)
         "badge" -> {
             val input = FileInputStream(args[1])
