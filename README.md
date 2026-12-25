@@ -56,7 +56,8 @@ The large chip marked JL is the processor. The smaller square chip below the two
 | Library | Bottom buttons | Move up or down |
 | Library | Top button | Open the item |
 | Inside an item | Both bottom buttons | Back to the library |
-| Any time | Hold the up button for 2 seconds | Power off (not confirmed) |
+| Any time | Hold the bottom (down) button for 2 seconds | Power off (not confirmed) |
+| While off | Press the bottom button | Power on (not confirmed) |
 
 ## Use the tools
 

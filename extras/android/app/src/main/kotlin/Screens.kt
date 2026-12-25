@@ -519,7 +519,7 @@ class ControlsScreen(private val activity: MainActivity) {
 
     private fun confirmOff() {
         AlertDialog.Builder(activity).setTitle("Turn the badge off?")
-            .setMessage("To turn it on again, hold the power button on the badge.")
+            .setMessage("To turn it on again, press the bottom button on the badge.")
             .setPositiveButton("Turn off") { _, _ -> session.visible = false; session.act { it.command(0x42) } }
             .setNegativeButton("Cancel", null).show()
     }

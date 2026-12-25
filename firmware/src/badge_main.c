@@ -790,8 +790,10 @@ static u32 read_buttons(void)
     return m;
 }
 
-/* A contact that bounces after power off wakes the badge again, so wait until the buttons stay released for 0.3 s. */
+/* A contact that bounces after power off wakes the badge again, so wait until the buttons stay released for 0.3 s.
+ * The up button can stick, so stop waiting for that one after 3 s. */
 #define BUTTON_STEADY_TICKS 30
+#define BUTTON_STUCK_TICKS  300
 
 static void power_off(void)
 {
@@ -799,12 +801,13 @@ static void power_off(void)
     lcd_sleep(1);
     gpio_direction_output(IO_PORTE_05, 1);
     gpio_direction_output(IO_PORTE_06, 1);
-    for (int released = 0; released < BUTTON_STEADY_TICKS; released++) {
-        if (read_buttons()) {
+    for (int released = 0, ticks = 0; released < BUTTON_STEADY_TICKS; released++, ticks++) {
+        if (read_buttons() & (ticks < BUTTON_STUCK_TICKS ? ~0u : ~(u32)BTN_UP)) {
             released = -1;
         }
         os_time_dly(1);
     }
+    soff_gpio_protect(PIN_B);
     power_set_soft_poweroff();
 }
 
@@ -890,7 +893,7 @@ static void buttons_poll(void)
             ev_push(EV_CLICK, bit, 0, 0);
         }
     }
-    if ((m & BTN_UP) && !btn_combo && !(m & BTN_DOWN) && t - btn_down_ms[0] >= POWER_MS && !btn_power_sent) {
+    if ((m & BTN_DOWN) && !btn_combo && !(m & BTN_UP) && t - btn_down_ms[1] >= POWER_MS && !btn_power_sent) {
         btn_power_sent = 1;
         power_off();
     }

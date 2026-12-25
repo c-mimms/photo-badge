@@ -35,6 +35,8 @@ edit("apps/soundbox/app_main.c", [
 
 edit("apps/soundbox/board/br28/board_jl701n_demo/board_jl701n_demo.c", [
     ("void board_init()\n{\n", "void badge_early(void);\nvoid board_init()\n{\n    badge_early();\n"),
+    ("const struct wakeup_param wk_param = {\n",
+     "struct port_wakeup badge_down_button = {\n    .pullup_down_enable = ENABLE,\n    .edge = FALLING_EDGE,\n    .iomap = IO_PORTB_03,\n};\n\nconst struct wakeup_param wk_param = {\n    .port[4] = &badge_down_button,\n"),
 ])
 
 edit("apps/common/device/usb/device/task_pc.c", [
